@@ -11,7 +11,7 @@ export function serializeListing(row, { privado = false } = {}) {
     moderacion: row.moderacion, estadoPago: row.estado_pago, fechaAprobacion: row.fecha_aprobacion || null, fechaVencimiento: row.fecha_vencimiento || null,
     diasVigencia: Number(row.dias_vigencia), diasPromocion: Number(row.dias_promocion), montoPublicacion: row.monto_publicacion_centimos / 100,
     planId: row.plan_id, destacado: Boolean(row.destacado), motivoRevision: row.motivo_revision || '', direccion: row.direccion || '', referencia: row.referencia || '',
-    vendedorVerificado: Boolean(Number(row.vendedor_verificado)), revisionReportes: Boolean(Number(row.revision_reportes)),
+    fuente: row.fuente || 'propietario', vendedorVerificado: row.fuente !== 'tablon_fisico' && Boolean(Number(row.vendedor_verificado)), revisionReportes: Boolean(Number(row.revision_reportes)),
     ...(privado ? { contacto: row.contacto || '' } : {}),
   };
 }
@@ -25,6 +25,13 @@ export async function getCatalog(db, query) {
   const filters = parseFilters(query);
   const conditions = [publicCondition(), 'c.activa = 1'];
   const values = [new Date().toISOString()];
+  const cerca = String(query.cerca || '').trim();
+  if (cerca.length > 80) throw new ApiError(422, 'Usa una referencia de hasta 80 caracteres.');
+  if (cerca) {
+    const normalized = cerca.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    conditions.push(db.kind === 'mysql' ? "LOCATE(?, CONCAT(a.referencia, ' ', a.direccion, ' ', a.descripcion)) > 0" : "instr(normalizar(a.referencia || ' ' || a.direccion || ' ' || a.descripcion), ?) > 0");
+    values.push(normalized);
+  }
   if (filters.q) {
     if (db.kind === 'mysql') {
       conditions.push("LOCATE(?, CONCAT(a.titulo, ' ', a.descripcion)) > 0");
@@ -63,7 +70,7 @@ export async function getListing(db, id, user) {
   const history = await db.get("SELECT SUM(CASE WHEN fecha_aprobacion IS NOT NULL THEN 1 ELSE 0 END) AS publicados, SUM(CASE WHEN estado = 'dado_de_baja' THEN 1 ELSE 0 END) AS bajas FROM anuncios WHERE usuario_id = ?", seller.id);
   // El nombre público es el que eligió el vendedor; nunca se deriva de su correo.
   const vendedor = { id: seller.id, nombre: seller.es_demo ? 'AvisoSur · contenido referencial' : seller.nombre || 'Vendedor de AvisoSur', fechaRegistro: seller.fecha_registro, demo: Boolean(seller.es_demo),
-    verificado: Boolean(Number(seller.celular_verificado)), avisosPublicados: Number(history.publicados || 0), avisosDadosDeBaja: Number(history.bajas || 0) };
+    verificado: row.fuente !== 'tablon_fisico' && Boolean(Number(seller.celular_verificado)), avisosPublicados: Number(history.publicados || 0), avisosDadosDeBaja: Number(history.bajas || 0) };
   const fotos = await db.all('SELECT id, archivo, orden FROM fotos WHERE anuncio_id = ? ORDER BY orden', row.id);
   if (!privileged) return { ...serializeListing(row), fotos, vendedor };
   // El celular público se pide aparte (GET /api/anuncios/:id/contacto); aquí solo lo ven propietario y administración.

@@ -20,8 +20,8 @@ export async function requestVerification(db, userId) {
 
 export async function verificationStatus(db, user) {
   const row = await db.get('SELECT * FROM verificaciones_celular WHERE usuario_id = ?', user.id);
-  const active = Boolean(row?.codigo_hash && Date.parse(row.expira) > Date.now() && Number(row.intentos) < MAX_CODE_ATTEMPTS);
-  return { verificado: isVerified(user), fechaVerificacion: user.fecha_verificacion || null, metodo: user.metodo_verificacion || '', solicitado: row?.solicitado || null, codigoVigente: active, expira: active ? row.expira : null, intentosRestantes: active ? MAX_CODE_ATTEMPTS - Number(row.intentos) : 0 };
+  const active = Boolean((row?.codigo_hash || row?.proveedor === 'sms') && Date.parse(row.expira) > Date.now() && Number(row.intentos) < MAX_CODE_ATTEMPTS);
+  return { canal: row?.proveedor === 'sms' ? 'sms' : 'whatsapp', verificado: isVerified(user), fechaVerificacion: user.fecha_verificacion || null, metodo: user.metodo_verificacion || '', solicitado: row?.solicitado || null, codigoVigente: active, expira: active ? row.expira : null, intentosRestantes: active ? MAX_CODE_ATTEMPTS - Number(row.intentos) : 0 };
 }
 
 export function requireVerified(req, _res, next) {
@@ -30,7 +30,7 @@ export function requireVerified(req, _res, next) {
   next();
 }
 
-async function markVerified(db, userId, method) {
+export async function markVerified(db, userId, method) {
   await db.transaction(async tx => {
     await tx.run('UPDATE usuarios SET celular_verificado = 1, fecha_verificacion = ?, metodo_verificacion = ? WHERE id = ?', new Date().toISOString(), method, userId);
     await tx.run('DELETE FROM verificaciones_celular WHERE usuario_id = ?', userId);
@@ -88,6 +88,7 @@ export function registerVerificationRoutes(app, db, auth) {
       : 'ON CONFLICT(usuario_id) DO UPDATE SET codigo_hash = excluded.codigo_hash, expira = excluded.expira, intentos = 0, enviado = excluded.enviado';
     // Solo se guarda el hash: el código en claro se devuelve una vez, para enviarlo por WhatsApp.
     await db.run(`INSERT INTO verificaciones_celular (usuario_id, solicitado, codigo_hash, expira, intentos, enviado) VALUES (?, ?, ?, ?, 0, ?) ${clause}`, user.id, now.toISOString(), codeHash(user.id, codigo), expira, now.toISOString());
+    await db.run("UPDATE verificaciones_celular SET proveedor = 'manual' WHERE usuario_id = ?", user.id);
     const mensaje = `AvisoSur: tu código para verificar tu celular es ${codigo}. Escríbelo en Mi cuenta antes de 24 horas. No lo compartas con nadie.`;
     res.status(201).json({ codigo, celular: user.celular, expira, whatsappUrl: 'https://wa.me/51' + user.celular + '?text=' + encodeURIComponent(mensaje) });
   });

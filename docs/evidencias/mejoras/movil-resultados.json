@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-29T02:41:27.685Z",
+  "physicalDevices": false,
+  "externalServices": "simulados; no se enviaron correos/SMS ni se cobró dinero",
+  "personas": [
+    {
+      "persona": "android",
+      "engine": "Chromium",
+      "viewport": [
+        360,
+        800
+      ],
+      "registro": true,
+      "smsSimulado": true,
+      "publicacion": true,
+      "pagoSimulado": true,
+      "revision": true,
+      "referencia": true,
+      "afiche": true,
+      "recuperacionCorreoSimulada": true,
+      "desbordamiento": false
+    },
+    {
+      "persona": "webkit-ios",
+      "engine": "WebKit",
+      "viewport": [
+        390,
+        844
+      ],
+      "registro": true,
+      "smsSimulado": true,
+      "publicacion": true,
+      "pagoSimulado": true,
+      "revision": true,
+      "referencia": true,
+      "afiche": true,
+      "recuperacionCorreoSimulada": true,
+      "desbordamiento": false
+    },
+    {
+      "persona": "huawei-chromium",
+      "engine": "Chromium",
+      "viewport": [
+        412,
+        915
+      ],
+      "registro": true,
+      "smsSimulado": true,
+      "publicacion": true,
+      "pagoSimulado": true,
+      "revision": true,
+      "referencia": true,
+      "afiche": true,
+      "recuperacionCorreoSimulada": true,
+      "desbordamiento": false
+    }
+  ],
+  "ocrReal": true,
+  "browserErrors": []
+}

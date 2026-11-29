@@ -7,11 +7,12 @@ import { ZONES } from '../types';
 import { useResource } from '../hooks/useResource';
 import { ListingRow, ProductCard } from '../components/ProductCard';
 import { CardSkeletons, EmptyState, ErrorState } from '../components/States';
+import { LandmarkOptions } from '../components/LocalLandmarks';
 import { CATEGORY_FALLBACK, CATEGORY_ICONS } from '../data/directory';
 
 export function ExplorePage() {
   const [params, setParams] = useSearchParams();
-  const [draft, setDraft] = useState({ q: '', categoriaId: '', subcategoria: '', tipo: '', zona: '', min: '', max: '' });
+  const [draft, setDraft] = useState({ q: '', categoriaId: '', subcategoria: '', tipo: '', zona: '', min: '', max: '', cerca: '' });
   const [rangeError, setRangeError] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   // La lista es la vista inicial: permite comparar precios de un vistazo.
@@ -19,7 +20,7 @@ export function ExplorePage() {
   const catalog = useResource<CatalogResult>('/anuncios?' + params.toString());
   const categories = useResource<Category[]>('/categorias');
   useEffect(() => {
-    setDraft({ q: params.get('q') || '', categoriaId: params.get('categoriaId') || '', subcategoria: params.get('subcategoria') || '', tipo: params.get('tipo') || '', zona: params.get('zona') || '', min: params.get('min') || '', max: params.get('max') || '' });
+    setDraft({ q: params.get('q') || '', categoriaId: params.get('categoriaId') || '', subcategoria: params.get('subcategoria') || '', tipo: params.get('tipo') || '', zona: params.get('zona') || '', min: params.get('min') || '', max: params.get('max') || '', cerca: params.get('cerca') || '' });
     setRangeError('');
   }, [params]);
   useEffect(() => { const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowFilters(false); }; if (showFilters) window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, [showFilters]);
@@ -69,7 +70,7 @@ export function ExplorePage() {
           <label className="form-field">Subcategoría<select value={draft.subcategoria} disabled={!selectedCategory} onChange={event => setDraft({ ...draft, subcategoria: event.target.value })}><option value="">Todas las subcategorías</option>{selectedCategory?.subcategorias.map(value => <option key={value}>{value}</option>)}</select></label>
           <label className="form-field">Venta o alquiler<select value={draft.tipo} onChange={event => setDraft({ ...draft, tipo: event.target.value })}><option value="">Venta y alquiler</option><option value="venta">Solo en venta</option><option value="alquiler">Solo en alquiler</option></select></label>
           <label className="form-field">Ubicación<select value={draft.zona} onChange={event => setDraft({ ...draft, zona: event.target.value })}><option value="">Todo el sur del Perú</option>{ZONES.map(zone => <option key={zone}>{zone}</option>)}</select></label>
-          <div className="filter-divider"/><span className="field-label">Tu presupuesto</span>
+          <label className="form-field">Cerca de una referencia<input list="local-landmarks" value={draft.cerca} maxLength={80} placeholder="Ej. UNA Puno" onChange={e=>setDraft({...draft,cerca:e.target.value})}/><LandmarkOptions/><span className="field-hint">Busca menciones en la dirección y descripción.</span></label><div className="filter-divider"/><span className="field-label">Tu presupuesto</span>
           <div className="price-fields"><label><span>Desde S/</span><input type="number" min="0" max="99999999.99" step="0.01" aria-label="Precio mínimo" placeholder="0" value={draft.min} onChange={event => setDraft({ ...draft, min: event.target.value })}/></label><label><span>Hasta S/</span><input type="number" min="0" max="99999999.99" step="0.01" aria-label="Precio máximo" placeholder="Sin límite" value={draft.max} onChange={event => setDraft({ ...draft, max: event.target.value })}/></label></div>
           {rangeError && <p className="field-error" role="alert">{rangeError}</p>}
           <button className="button button-primary full-width filter-apply" type="submit">Aplicar filtros <ArrowRight size={16}/></button>

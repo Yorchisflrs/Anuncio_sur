@@ -10,6 +10,7 @@ import bcrypt from 'bcryptjs';
 import { createApp } from '../src/app.mjs';
 import { defaultConfig } from '../src/config.mjs';
 import { TEST_PASSWORD, jsonRequest, testPicture } from './support.mjs';
+import { createBackup, verifyBackup } from '../../scripts/backup.mjs';
 
 const enabled = process.env.AVISOSUR_TEST_MYSQL === '1';
 const safeTestDatabase = /^avisosur_test_[a-f0-9]{32}$/;
@@ -169,6 +170,22 @@ test('MySQL/MariaDB temporal: migración legado, moderación, siete fotos y vige
   assert.equal(new URL(commercialContact.body.whatsappUrl).pathname, '/51900000008');
   assert.equal((await context.db.get('SELECT COUNT(*) AS n FROM contactos_anuncio WHERE anuncio_id = ?', commercial.body.id)).n, 1);
 
+  // Nuevas tablas, claves foráneas y fechas también funcionan en MySQL/MariaDB.
+  const resetHash = 'a'.repeat(64), tokenExpires = new Date(Date.now() + 60000).toISOString();
+  await context.db.run('INSERT INTO cuenta_tokens (token_hash,usuario_id,tipo,expira) VALUES (?,?,?,?)', resetHash, 8, 'recuperacion', tokenExpires);
+  assert.equal((await context.db.get('SELECT expira FROM cuenta_tokens WHERE token_hash = ?', resetHash)).expira, tokenExpires);
+  await assert.rejects(context.db.run('INSERT INTO cuenta_tokens (token_hash,usuario_id,tipo,expira) VALUES (?,?,?,?)', 'b'.repeat(64), 99999999, 'recuperacion', tokenExpires));
+  assert((await columns('usuarios')).has('puede_importar'));
+  assert((await columns('anuncios')).has('fuente'));
+  await context.db.run('INSERT INTO ordenes_pago (id,anuncio_id,monto_centimos,creado,actualizado) VALUES (?,?,?,?,?)', 'orden-mysql-test', commercial.body.id, 500, new Date().toISOString(), new Date().toISOString());
+  await context.db.run('INSERT INTO importaciones (id,usuario_id,foto,texto,origen,creado) VALUES (?,?,?,?,?,?)', 'foto-mysql-test', 8, 'foto.png', 'Texto de prueba', 'Tablón de prueba', new Date().toISOString());
+  await context.db.run('INSERT INTO borradores_foto (id,importacion_id,datos,recorte,creado) VALUES (?,?,?,?,?)', 'draft-mysql-test', 'foto-mysql-test', '{}', '{}', new Date().toISOString());
+  if (process.env.MYSQLDUMP_PATH && process.env.MYSQL_PATH) {
+    const target = path.join(temporary, 'backup');
+    await createBackup(settings, target);
+    const restoredBackup = await verifyBackup(target, { mysqlRestore: true, config: settings });
+    assert.equal(restoredBackup.integrity, true); assert.equal(restoredBackup.databaseRestore, true);
+  }
   const before = await context.db.all('SELECT * FROM anuncios ORDER BY id');
   await new Promise(resolve => server.close(resolve)); server = null;
   await context.db.close(); context = null;

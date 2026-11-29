@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../services/api';
 
 export function useResource<T>(endpoint: string) {
@@ -12,5 +12,6 @@ export function useResource<T>(endpoint: string) {
     api<T>(endpoint, { signal: controller.signal }).then(result => { if (!controller.signal.aborted) setData(result); }).catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [endpoint, revision]);
-  return { data, error, loading, reload: () => setRevision(value => value + 1) };
+  const reload = useCallback(() => setRevision(value => value + 1), []);
+  return { data, error, loading, reload };
 }

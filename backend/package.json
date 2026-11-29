@@ -10,6 +10,7 @@
     "test:reporte": "node -e \"require('fs').mkdirSync('../docs/evidencias',{recursive:true})\" && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=../docs/evidencias/pruebas-automatizadas.xml test/*.test.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/spa": "^1.0.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "express": "^5.1.0",
@@ -17,6 +18,8 @@
     "helmet": "^8.1.0",
     "multer": "^2.0.2",
     "mysql2": "^3.22.3",
-    "sharp": "^0.34.4"
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^6.0.1"
   }
 }

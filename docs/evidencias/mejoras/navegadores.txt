@@ -1,0 +1,4 @@
+Recorrido: android
+Recorrido: webkit-ios
+Recorrido: huawei-chromium
+Tres recorridos móviles, WebKit, OCR real y recuperación: correctos. Evidencias: E:/8voSemestre/Ingenieria_De_Sofware2/AnuncioSur/tmp/evidencias-mejoras-finales

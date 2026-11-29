@@ -24,7 +24,7 @@ export function OrbitGallery({ listings, paused, onSelect, compact = false, bala
   const motion = useRef<Motion>({ floaters: [], seededFor: '', hovered: -1, visible: true, front: 0 });
   const [width, setWidth] = useState(900);
   const [group, setGroup] = useState(0);
-  const [view, setView] = useState<'bubble' | 'simple'>('bubble');
+  const [view, setView] = useState<'bubble' | 'simple'>(() => matchMedia('(max-width: 600px)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'simple' : 'bubble');
   // null keeps the default (moving). An explicit pause survives other interactions.
   const [motionChoice, setMotionChoice] = useState<boolean | null>(null);
   const [reducedMotion, setReducedMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -48,8 +48,8 @@ export function OrbitGallery({ listings, paused, onSelect, compact = false, bala
   useEffect(() => {
     const query = matchMedia('(prefers-reduced-motion: reduce)');
     const change = () => setReducedMotion(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
+    if (query.addEventListener) query.addEventListener('change', change); else query.addListener(change);
+    return () => query.removeEventListener ? query.removeEventListener('change', change) : query.removeListener(change);
   }, []);
   useEffect(() => {
     const root = rootRef.current;
@@ -125,6 +125,7 @@ export function OrbitGallery({ listings, paused, onSelect, compact = false, bala
     let frameId = 0;
     let previous = performance.now();
     const frame = (now: number) => {
+      if (now - previous < 33) { frameId = requestAnimationFrame(frame); return; }
       const seconds = Math.min(48, now - previous) / 1000; previous = now;
       const isVisible = document.visibilityState === 'visible' && state.visible;
       if (isVisible) {

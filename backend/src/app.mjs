@@ -37,10 +37,17 @@ async function listingHead(db, urlPath) {
   return photo ? `<link rel="preload" as="image" href="${escapeAttribute(photo)}" fetchpriority="high" referrerpolicy="no-referrer">` : '';
 }
 import { registerEditRoutes } from './edicion.mjs';
+import { migrateImprovements } from './improvements-schema.mjs';
+import { registerAccountSecurity, adminChallenge } from './account-security.mjs';
+import { registerPayments } from './payments.mjs';
+import { registerPhotoImport } from './photo-import.mjs';
+import { registerLocalBoard } from './local-board.mjs';
+import { registerPhoneProvider } from './phone-provider.mjs';
 
 export async function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
   const db = await openDatabase(config);
+  await migrateImprovements(db);
   const app = express();
   const auth = authServices(db, config);
   app.disable('x-powered-by');
@@ -109,10 +116,17 @@ export async function createApp(overrides = {}) {
     const dummyHash = '$2b$12$C6UzMDM.H6dfI/f/IKcEe.OyfxCJHQVQcSIZfsCscshxRzpwPBT5q';
     const valid = Buffer.byteLength(password, 'utf8') <= 72 && await bcrypt.compare(password, user?.password_hash || dummyHash);
     if (!user || !valid) throw new ApiError(401, 'El correo, celular o contraseña no es correcto.');
+    const challenge = await adminChallenge(db, config, user);
+    if (challenge) return res.status(202).json(challenge);
     await auth.createSession(user.id, res, req.cookies.avisosur_session);
     res.json({ usuario: publicUser(user) });
   });
   app.post('/api/auth/logout', async (req, res) => { await auth.destroySession(req, res); res.json({ message: 'Sesión cerrada.' }); });
+  registerAccountSecurity(app, db, auth, config);
+  registerPayments(app, db, auth, config);
+  registerPhotoImport(app, db, auth, config);
+  registerLocalBoard(app, db, config);
+  registerPhoneProvider(app, db, auth, config);
   app.patch('/api/perfil', auth.requireUser, async (req, res) => {
     const nombre = validateDisplayName(req.body?.nombre);
     await db.run('UPDATE usuarios SET nombre = ? WHERE id = ?', nombre, req.user.id);

@@ -12,6 +12,7 @@ import { CardSkeletons, EmptyState, ErrorState } from '../components/States';
 import { COVERAGE, PRICE_RANGES, QUICK_SEARCHES } from '../data/directory';
 import '../publication-commerce.css';
 import '../commerce-home.css';
+import { LocalLandmarks } from '../components/LocalLandmarks';
 
 const BENEFITS = [
   { icon: Megaphone, title: 'Publica con fotos y vigencia', text: 'Hasta siete fotos y un plan cuyos días empiezan a contar cuando se aprueba el aviso.', to: '/publicar' },
@@ -70,7 +71,7 @@ export function HomePage() {
 
     <section className="container coverage-section"><div className="coverage-copy"><span className="section-kicker">ZONAS</span><h2>Avisos por<br/><span>ciudad.</span></h2><p>Puno, Juliaca y otras localidades del sur. Elige tu ciudad para ver cuántos avisos hay y revisarlos.</p><Link className="text-link" to="/anuncios">Ver todos los avisos <ArrowUpRight size={18}/></Link></div><div className="coverage-directory"><div className="coverage-directory-head"><span><MapPin size={17}/>DIRECTORIO REGIONAL</span><span>Perú / Puno</span></div><ul className="coverage-list">{COVERAGE.map((item, index) => <ZoneRow key={item.zona} zona={item.zona} label={item.label} index={index}/>)}</ul><p className="coverage-footnote">Elige una localidad para ver sus anuncios disponibles.</p></div></section>
 
-    <section className="how-section"><div className="container"><div className="section-heading centered"><span className="section-kicker">CÓMO COMPRAR</span><h2>Busca, consulta y revisa antes de pagar.</h2></div><div className="steps-grid"><div><span className="step-icon"><Search size={25}/><small>01</small></span><h3>Busca</h3><p>Filtra por categoría, zona y precio para comparar.</p></div><div><span className="step-icon"><MessageCircle size={25}/><small>02</small></span><h3>Conversa</h3><p>Resuelve tus dudas directamente por WhatsApp.</p></div><div><span className="step-icon"><Handshake size={25}/><small>03</small></span><h3>Coordina</h3><p>Revisa el producto y acuerda la entrega con el vendedor.</p></div></div></div></section>
+    <LocalLandmarks/><section className="how-section"><div className="container"><div className="section-heading centered"><span className="section-kicker">CÓMO COMPRAR</span><h2>Busca, consulta y revisa antes de pagar.</h2></div><div className="steps-grid"><div><span className="step-icon"><Search size={25}/><small>01</small></span><h3>Busca</h3><p>Filtra por categoría, zona y precio para comparar.</p></div><div><span className="step-icon"><MessageCircle size={25}/><small>02</small></span><h3>Conversa</h3><p>Resuelve tus dudas directamente por WhatsApp.</p></div><div><span className="step-icon"><Handshake size={25}/><small>03</small></span><h3>Coordina</h3><p>Revisa el producto y acuerda la entrega con el vendedor.</p></div></div></div></section>
 
     <section className="container cta-section"><div><span className="cta-badge"><Plus size={14}/>PUBLICA TU AVISO</span><h2>¿Vendes o alquilas algo<br/>en Puno o Juliaca?</h2><p>Elige un plan, sube tus fotos y sigue la revisión desde tu cuenta.</p></div><Link className="button button-white" to="/publicar">Preparar mi publicación <MoveUpRight size={20}/></Link></section>
   </div>;

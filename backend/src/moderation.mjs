@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import { ApiError } from './validation.mjs';
 import { getListing, listingSelect, publicCondition } from './listings.mjs';
 import { singleImage, preparePhotos, persistPhotos } from './uploads.mjs';
+import { notifyListing } from './mail.mjs';
+import { audit } from './account-security.mjs';
 
 const PAYMENT_KEY = 'publicacion_pago_v1';
 const emptyPayment = { metodo: '', titular: '', numero: '', instrucciones: '', qrArchivo: null, configurado: false };
@@ -129,13 +131,15 @@ export function registerModerationRoutes(app, db, auth, config) {
       if (ad.moderacion === 'aprobado' && ad.estado_pago === 'confirmado') return;
       if (ad.estado !== 'activo') throw new ApiError(409,'El anuncio está dado de baja.');
       const hasReceipt=ad.comprobante_archivo&&await fs.access(privateImage(ad.comprobante_archivo)).then(()=>true,()=>false);
-      if (!hasReceipt && reference.length < 4) throw new ApiError(422,'Revisa un comprobante o escribe una referencia explícita del pago externo.',{referenciaPago:'Escribe al menos cuatro caracteres para identificar el pago.'});
+      if (ad.estado_pago !== 'confirmado' && !hasReceipt && reference.length < 4) throw new ApiError(422,'Revisa un comprobante o escribe una referencia explícita del pago externo.',{referenciaPago:'Escribe al menos cuatro caracteres para identificar el pago.'});
       const previous = await tx.get('SELECT COUNT(*) AS total FROM anuncios WHERE usuario_id = ? AND fecha_aprobacion IS NOT NULL AND id <> ?',ad.usuario_id,id);
       const bonus = previous.total === 0 ? Number(ad.bono_primer_snapshot) : 0;
       const approved = new Date();
       const expires = new Date(approved.getTime() + (Number(ad.dias_vigencia)+bonus)*86400000);
-      await tx.run("UPDATE anuncios SET moderacion='aprobado',estado_pago='confirmado',fecha_aprobacion=?,fecha_confirmacion=?,fecha_vencimiento=?,dias_promocion=?,referencia_pago=?,motivo_revision='' WHERE id=?",approved.toISOString(),approved.toISOString(),expires.toISOString(),bonus,reference||ad.referencia_pago,id);
+      await tx.run("UPDATE anuncios SET moderacion='aprobado',estado_pago='confirmado',fecha_aprobacion=?,fecha_confirmacion=?,fecha_vencimiento=?,dias_promocion=?,referencia_pago=?,motivo_revision='' WHERE id=?",approved.toISOString(),ad.fecha_confirmacion||approved.toISOString(),expires.toISOString(),bonus,ad.referencia_pago?.startsWith('MP:') ? ad.referencia_pago : reference||ad.referencia_pago,id);
+      await audit(tx, req.user.id, 'anuncio.aprobar', id);
     });
+    await notifyListing(db, config, id, 'Revisa el nuevo estado de tu publicación en tu cuenta.');
     res.json(await getListing(db,id,req.user));
   });
   app.post('/api/admin/anuncios/:id/rechazar', auth.requireAdmin, async (req,res) => {
@@ -144,9 +148,16 @@ export function registerModerationRoutes(app, db, auth, config) {
     await db.transaction(async tx => {
       const ad = await tx.get('SELECT * FROM anuncios WHERE id = ?'+(tx.kind==='mysql'?' FOR UPDATE':''),id);
       if (!ad) throw new ApiError(404,'No encontramos este anuncio.');
-      if (ad.fecha_aprobacion || ad.estado_pago === 'confirmado') throw new ApiError(409,'Un pago confirmado no se puede cambiar por un rechazo.');
+      if (ad.fecha_aprobacion) throw new ApiError(409,'Un aviso ya aprobado se retira mediante la revisión administrativa.');
+      if (ad.estado_pago === 'confirmado') {
+        await tx.run("UPDATE anuncios SET moderacion='rechazado',motivo_revision=? WHERE id=?", motivo, id);
+        await audit(tx, req.user.id, 'anuncio.corregir_pagado', id);
+        return;
+      }
       await tx.run("UPDATE anuncios SET moderacion='rechazado',estado_pago='rechazado',motivo_revision=? WHERE id=?",motivo,id);
+      await audit(tx, req.user.id, 'anuncio.rechazar', id);
     });
+    await notifyListing(db, config, id, 'Tu anuncio necesita una corrección. Consulta el motivo en tu cuenta.');
     res.json(await getListing(db,id,req.user));
   });
   app.get('/api/admin/configuracion', auth.requireAdmin, async (_req,res)=>res.json(publicPayment(await readPayment(db))));

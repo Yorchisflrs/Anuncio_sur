@@ -6,6 +6,8 @@ Cualquiera puede buscar y comparar avisos sin cuenta. Para publicar hace falta u
 
 Las observaciones de la Práctica 9 y cómo se levantaron están en [docs/OBSERVACIONES_P9.md](docs/OBSERVACIONES_P9.md).
 
+Las mejoras locales de cuentas, pago automático configurable, importación de fotos con OCR y tablero barrial están documentadas en [docs/MEJORAS_TABLERO.md](docs/MEJORAS_TABLERO.md). Incluye variables de configuración, respaldos, pruebas y límites de la verificación móvil. Los servicios de correo, SMS y Mercado Pago se habilitan solo al configurar sus cuentas y claves; mientras tanto continúa el pago manual por Yape.
+
 ## Inicio rápido
 
 Requiere **Node.js 24 o superior** y npm. En PowerShell, si la política impide ejecutar `npm.ps1`, usa `npm.cmd`.

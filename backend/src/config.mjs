@@ -22,6 +22,17 @@ if (production) {
   }
 }
 export const defaultConfig = {
+  appOrigin: new URL(appOrigin).origin,
+  mailApiKey: process.env.RESEND_API_KEY || '',
+  mailFrom: process.env.MAIL_FROM || '',
+  adminEmail2fa: process.env.ADMIN_EMAIL_2FA === 'true',
+  mpAccessToken: process.env.MP_ACCESS_TOKEN || '',
+  mpWebhookSecret: process.env.MP_WEBHOOK_SECRET || '',
+  mpLive: process.env.MP_LIVE === 'true',
+  mpCollectorId: process.env.MP_COLLECTOR_ID || '',
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
+  twilioVerifySid: process.env.TWILIO_VERIFY_SID || '',
   databaseClient: process.env.DB_CLIENT || 'sqlite',
   databasePath: process.env.DB_PATH || path.join(backendRoot, 'data', 'avisosur.sqlite'),
   dbHost: process.env.DB_HOST || '127.0.0.1',

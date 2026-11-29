@@ -10,6 +10,8 @@ RUN npm prune --omit=dev
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends default-mysql-client \
+    && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     TRUST_PROXY=1 \
