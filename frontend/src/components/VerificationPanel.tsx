@@ -25,7 +25,7 @@ export function VerificationPanel() {
     setBusy('confirm'); setError('');
     try {
       const result = await api<{ usuario: User }>(status.data?.canal==='sms'?'/perfil/verificacion/sms/confirmar':'/perfil/verificacion/confirmar', { method: 'POST', body: JSON.stringify({ codigo: code }) });
-      replaceUser(result.usuario); toast('¡Listo! Tu celular quedó verificado y ya puedes publicar.');
+      replaceUser(result.usuario); toast('¡Listo! Tus anuncios mostrarán la insignia de celular verificado.');
     } catch (failure) { setError(errorMessage(failure)); if (failure instanceof ApiError) status.reload(); }
     finally { setBusy(null); }
   }
@@ -39,8 +39,8 @@ export function VerificationPanel() {
   return <section id="verificacion" className="verification-panel" aria-labelledby="verificacion-titulo">
     <ShieldAlert size={28} aria-hidden="true"/>
     <div>
-      <h2 id="verificacion-titulo">Verifica tu celular para publicar</h2>
-      <p>{options.data?.smsDisponible ? 'Pide tu código de seis números por SMS al ' : 'Administración te enviará un código por WhatsApp al '}<strong>+51 {user.celular}</strong>. Escríbelo aquí para poder publicar.</p>
+      <h2 id="verificacion-titulo">Verifica tu celular (opcional)</h2>
+      <p>{options.data?.smsDisponible ? 'Pide tu código de seis números por SMS al ' : 'Administración te enviará un código por WhatsApp al '}<strong>+51 {user.celular}</strong>. Escríbelo aquí para añadir la insignia de celular verificado. Puedes enviar tu anuncio sin completar este paso.</p>
       <p className="verification-state" role="status">{status.loading && !data ? 'Consultando tu verificación…' : data?.codigoVigente ? <><MessageCircle size={16} aria-hidden="true"/>Código {data.canal==='sms'?'por SMS':'de WhatsApp'} vigente. Vence el {date(data.expira!)} · te quedan {data.intentosRestantes} intentos.</> : options.data?.smsDisponible ? 'Pulsa Pedir mi código para recibir un SMS.' : data?.solicitado ? 'Tu pedido está en la lista de administración. Cuando recibas el código por WhatsApp, escríbelo aquí.' : 'Pide tu código para que administración te lo envíe.'}</p>
       <form className="verification-form" onSubmit={confirm} noValidate>
         <label className="form-field">Código de verificación<input inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} value={code} onChange={event => { setCode(event.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} aria-invalid={Boolean(error)} aria-describedby={error ? 'codigo-error' : undefined}/></label>

@@ -2,11 +2,13 @@
 
 Portal de avisos clasificados para Puno, Juliaca y el sur del Perú: motos, cuartos y departamentos, y electrodomésticos. Proyecto de Ingeniería de Software II de la Universidad Nacional del Altiplano.
 
-Cualquiera puede buscar y comparar avisos sin cuenta. Para publicar hace falta una cuenta con el **celular verificado**. Cada aviso pasa por **revisión y pago manual** antes de aparecer: quien publica paga un plan por Yape, adjunta su comprobante y administración lo aprueba. El celular del vendedor solo se muestra a quien lo pide. Los compradores pueden **reportar avisos sospechosos**: con tres reportes de personas verificadas, el aviso se oculta hasta que lo revise un moderador.
+Cualquiera puede buscar y comparar avisos sin cuenta. Al registrarse se inicia sesión automáticamente y se puede preparar el anuncio sin esperar un código manual. **Guardar y continuar al pago** crea una solicitud privada: se paga por Mercado Pago o por Yape con comprobante y administración aprueba el contenido antes de publicarlo. La verificación del celular es opcional y agrega una insignia. El celular del vendedor solo se muestra a quien lo pide. Con tres reportes de personas verificadas, el aviso se oculta hasta que lo revise un moderador.
 
 Las observaciones de la Práctica 9 y cómo se levantaron están en [docs/OBSERVACIONES_P9.md](docs/OBSERVACIONES_P9.md).
 
 Las mejoras locales de cuentas, pago automático configurable, importación de fotos con OCR y tablero barrial están documentadas en [docs/MEJORAS_TABLERO.md](docs/MEJORAS_TABLERO.md). Incluye variables de configuración, respaldos, pruebas y límites de la verificación móvil. Los servicios de correo, SMS y Mercado Pago se habilitan solo al configurar sus cuentas y claves; mientras tanto continúa el pago manual por Yape.
+
+Para activar y probar Mercado Pago con el proyecto corriendo en la laptop, sigue [docs/PAGOS_MERCADO_PAGO.md](docs/PAGOS_MERCADO_PAGO.md). La prueba usa una URL HTTPS temporal; `npm run pagos:verificar` comprueba la cuenta y las variables sin cobrar.
 
 ## Inicio rápido
 
@@ -28,6 +30,8 @@ npm start
 ```
 
 Abre **http://127.0.0.1:3001**. Para usar el MySQL de XAMPP, sigue [docs/MYSQL.md](docs/MYSQL.md).
+
+Para probar **el proyecto existente con Mercado Pago**, activa MySQL en XAMPP, detén la otra ejecución de Node en el puerto 3001 y usa `npm.cmd run dev:pagos`. El comando inicia la misma aplicación con un enlace HTTPS temporal y muestra la dirección que debes abrir para crear tu cuenta, enviar el anuncio y pagar. Requiere la herramienta `cloudflared` disponible en PATH, en `tmp/cloudflared.exe` o en `CLOUDFLARED_PATH`. La dirección HTTPS cambia al reiniciar; en Railway se usa su dominio estable y `npm start`.
 
 Para publicar en Railway con MySQL y archivos persistentes, sigue [docs/DESPLIEGUE_RAILWAY.md](docs/DESPLIEGUE_RAILWAY.md). El Dockerfile compila la interfaz con Node 24 y sirve la aplicación y la API desde el mismo servicio. La ruta `/salud` comprueba la conexión con la base.
 

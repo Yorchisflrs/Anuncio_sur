@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { isolatedApp, jsonRequest, cookieFrom, TEST_PASSWORD, testPicture } from './support.mjs';
 import { classifyText, recognizePhoto } from '../src/photo-import.mjs';
 import { createBackup, verifyBackup } from '../../scripts/backup.mjs';
+import { paymentsReady } from '../src/payments.mjs';
 const origin = 'https://avisosur-test.example';
 
 test('Recuperación: respuesta genérica, token en hash, uso único y cierre de sesiones', async t => {
@@ -62,22 +63,76 @@ test('Verificación SMS: envío al número de la cuenta, código incorrecto y co
   assert.equal((await app.request('/perfil/verificacion/sms/confirmar', jsonRequest({ codigo: '111111' }, user.cookie))).response.status, 422);
   const result = await app.request('/perfil/verificacion/sms/confirmar', jsonRequest({ codigo: '123456' }, user.cookie)); assert.equal(result.response.status, 200); assert.equal(result.body.usuario.celularVerificado, true);
 });
-async function paymentSetup(t) {
-  const calls = [], payment = { id: 771, status: 'approved', currency_id: 'PEN', transaction_amount: 5, live_mode: false, collector_id: 123 };
-  const app = await isolatedApp(t, { appOrigin: origin, mpAccessToken: 'test-local', mpWebhookSecret: 'webhook-test', mpCollectorId: '123', mpLive: false, paymentRequest: async (url, options) => {
+async function paymentSetup(t, webhookSecret = 'webhook-test') {
+  const calls = [], preferences = [], payment = { id: 771, status: 'approved', currency_id: 'PEN', transaction_amount: 5, live_mode: false, collector_id: 123 };
+  const app = await isolatedApp(t, { appOrigin: origin, mpAccessToken: 'test-local', mpWebhookSecret: webhookSecret, mpCollectorId: '123', mpLive: false, paymentRequest: async (url, options) => {
     calls.push(url);
-    if (url === '/checkout/preferences') { payment.external_reference = JSON.parse(options.body).external_reference; return { id: 'pref-local', sandbox_init_point: 'https://sandbox.mercadopago.com.pe/checkout/test' }; }
+    if (url === '/users/me') return { id: 123, site_id: 'MPE', tags: ['test_user'] };
+    if (url.startsWith('/v1/payments/search?')) return { results: [payment] };
+    if (url === '/checkout/preferences') { const preference = JSON.parse(options.body); preferences.push(preference); payment.external_reference = preference.external_reference; return { id: 'pref-local', init_point: 'https://www.mercadopago.com.pe/checkout/test' }; }
     return payment;
   } });
   const user = await app.register('pagador'), created = await app.listing(user.cookie);
   const webhook = () => { const id = String(payment.id), ts = String(Date.now()), requestId = 'local-request'; const v1 = createHmac('sha256', 'webhook-test').update(`id:${id};request-id:${requestId};ts:${ts};`).digest('hex'); return app.request('/pagos/webhook?data.id=' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-request-id': requestId, 'x-signature': `ts=${ts},v1=${v1}` }, body: JSON.stringify({ type: 'payment' }) }); };
-  return { app, user, ad: created.body, payment, calls, webhook };
+  return { app, user, ad: created.body, payment, calls, preferences, webhook };
 }
+test('Pago: solo se habilita con un origen HTTPS público', () => {
+  const config = { mpAccessToken: 'test-local', mpWebhookSecret: 'webhook-test', mpCollectorId: '123', mpLive: false };
+  assert.equal(paymentsReady({ ...config, appOrigin: 'https://localhost:3001' }), false);
+  assert.equal(paymentsReady({ ...config, appOrigin: 'https://127.0.0.1:3001' }), false);
+  assert.equal(paymentsReady({ ...config, appOrigin: 'http://avisosur-test.example' }), false);
+  assert.equal(paymentsReady({ ...config, appOrigin: origin, mpCollectorId: '' }), false);
+  assert.equal(paymentsReady({ ...config, appOrigin: origin }), true);
+  assert.equal(paymentsReady({ ...config, appOrigin: origin, mpWebhookSecret: '' }), true);
+});
+test('Pago: sin firma de webhook, Checkout Pro y consulta directa confirman el pago sin publicar el aviso', async t => {
+  const { app, user, ad, preferences, payment } = await paymentSetup(t, '');
+  assert.equal((await app.request('/pagos/opciones')).body.disponible, true);
+  assert.equal((await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie))).response.status, 200);
+  assert.equal(preferences[0].notification_url, undefined);
+  assert.equal((await app.request('/pagos/webhook?data.id=771', jsonRequest({ type: 'payment' }))).response.status, 503);
+  assert.equal(await app.payments.reconcile(), 1);
+  const row = await app.db.get('SELECT estado_pago, moderacion FROM anuncios WHERE id = ?', ad.id);
+  assert.equal(row.estado_pago, 'confirmado');
+  assert.equal(row.moderacion, 'pendiente');
+  assert.equal((await app.request('/anuncios')).body.total, 0);
+  assert.equal(await app.payments.reconcile(), 1);
+  payment.status = 'refunded';
+  assert.equal(await app.payments.reconcile(), 1);
+  assert.equal((await app.db.get('SELECT estado_pago FROM anuncios WHERE id = ?', ad.id)).estado_pago, 'en_revision');
+  assert.equal((await app.request('/anuncios')).body.total, 0);
+});
+test('Pago: un ID de aplicación distinto del titular bloquea el checkout', async t => {
+  const calls = [];
+  const app = await isolatedApp(t, { appOrigin: origin, mpAccessToken: 'test-local', mpWebhookSecret: 'webhook-test', mpCollectorId: '6677667346918513', mpLive: false, paymentRequest: async url => {
+    calls.push(url);
+    if (url === '/users/me') return { id: 123, site_id: 'MPE', tags: ['test_user'] };
+    throw new Error('No debe crearse una preferencia con un cobrador incorrecto.');
+  } });
+  const options = await app.request('/pagos/opciones');
+  assert.equal(options.body.disponible, false);
+  const user = await app.register('titular-ajeno'), ad = await app.listing(user.cookie);
+  const attempt = await app.request('/anuncios/' + ad.body.id + '/checkout', jsonRequest({}, user.cookie));
+  assert.equal(attempt.response.status, 503);
+  assert.deepEqual(calls, ['/users/me']);
+});
+test('Pago: una cuenta de prueba no se acepta como cobrador productivo', async t => {
+  const app = await isolatedApp(t, { appOrigin: origin, mpAccessToken: 'test-local', mpWebhookSecret: '', mpCollectorId: '123', mpLive: true,
+    paymentRequest: async url => {
+      assert.equal(url, '/users/me');
+      return { id: 123, site_id: 'MPE', tags: ['test_user'] };
+    } });
+  assert.equal((await app.request('/pagos/opciones')).body.disponible, false);
+  const user = await app.register('modo-incorrecto'), ad = await app.listing(user.cookie);
+  assert.equal((await app.request('/anuncios/' + ad.body.id + '/checkout', jsonRequest({}, user.cookie))).response.status, 503);
+});
 test('Pago: importe del servidor, checkout reutilizado y acceso privado', async t => {
-  const { app, user, ad, calls } = await paymentSetup(t);
+  const { app, user, ad, calls, preferences } = await paymentSetup(t);
   const first = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({ monto: 0.01 }, user.cookie));
   const repeat = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
   assert.equal(first.response.status, 200); assert.equal(first.body.url, repeat.body.url); assert.equal(calls.filter(c => c === '/checkout/preferences').length, 1);
+  assert.equal(first.body.url, 'https://www.mercadopago.com.pe/checkout/test');
+  assert.equal(preferences[0].auto_return, 'approved');
   assert.equal((await app.db.get('SELECT * FROM ordenes_pago WHERE anuncio_id = ?', ad.id)).monto_centimos, 500);
   const stranger = await app.register('ajeno'); assert.equal((await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, stranger.cookie))).response.status, 403);
 });
@@ -93,6 +148,35 @@ test('Pago: firma falsa no confirma; webhook repetido no publica ni extiende vig
   row = await app.db.get('SELECT * FROM anuncios WHERE id = ?', ad.id); assert.equal(row.fecha_vencimiento, expires); assert.equal(row.referencia_pago, 'MP:771');
   assert.equal((await app.request('/anuncios')).body.total, 1);
 });
+test('Pago: un intento rechazado no bloquea otro aprobado de la misma preferencia', async t => {
+  const { app, user, ad, payment, webhook } = await paymentSetup(t);
+  await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  payment.status = 'rejected';
+  assert.equal((await webhook()).response.status, 200);
+  let order = await app.db.get('SELECT * FROM ordenes_pago WHERE anuncio_id = ?', ad.id);
+  assert.equal(order.pago_id, null);
+  payment.id = 772; payment.status = 'approved';
+  assert.equal((await webhook()).response.status, 200);
+  order = await app.db.get('SELECT * FROM ordenes_pago WHERE anuncio_id = ?', ad.id);
+  assert.equal(order.pago_id, '772');
+  assert.equal((await app.db.get('SELECT estado_pago FROM anuncios WHERE id = ?', ad.id)).estado_pago, 'confirmado');
+});
+test('Pago: un cobro posterior a la confirmación manual queda registrado para revisión', async t => {
+  const { app, user, ad, webhook } = await paymentSetup(t);
+  await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  const admin = await app.admin();
+  const manual = await app.approve(admin.cookie, ad.id, { referenciaPago: 'YAPE-1234' });
+  assert.equal(manual.response.status, 200);
+  const expiry = manual.body.fechaVencimiento;
+  assert.equal((await webhook()).response.status, 200);
+  assert.equal((await webhook()).response.status, 200);
+  const order = await app.db.get('SELECT * FROM ordenes_pago WHERE anuncio_id = ?', ad.id);
+  assert.equal(order.estado, 'aprobado_duplicado');
+  const published = await app.db.get('SELECT referencia_pago, fecha_vencimiento FROM anuncios WHERE id = ?', ad.id);
+  assert.equal(published.referencia_pago, 'YAPE-1234'); assert.equal(published.fecha_vencimiento, expiry);
+  const audits = await app.db.all("SELECT id FROM auditoria WHERE accion = 'pago.adicional_revisar' AND recurso = '771'");
+  assert.equal(audits.length, 1);
+});
 test('Pago: importe/moneda/entorno incorrectos se rechazan y un reembolso oculta el aviso', async t => {
   const { app, user, ad, payment, webhook } = await paymentSetup(t);
   await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
@@ -101,6 +185,8 @@ test('Pago: importe/moneda/entorno incorrectos se rechazan y un reembolso oculta
   payment.currency_id = 'PEN'; payment.live_mode = true; assert.equal((await webhook()).response.status, 422);
   payment.live_mode = false; await webhook(); await app.approve((await app.admin()).cookie, ad.id);
   payment.status = 'refunded'; assert.equal((await webhook()).response.status, 200); assert.equal((await app.request('/anuncios')).body.total, 0);
+  const refunded = await app.db.get('SELECT moderacion, estado_pago FROM anuncios WHERE id = ?', ad.id);
+  assert.equal(refunded.moderacion, 'pendiente'); assert.equal(refunded.estado_pago, 'en_revision');
 });
 test('Un aviso pagado puede devolverse para corrección sin perder su pago', async t => {
   const { app, user, ad, webhook } = await paymentSetup(t);

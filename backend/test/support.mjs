@@ -119,7 +119,7 @@ export async function createIsolatedApp(overrides = {}) {
     return approved.body;
   }
   return {
-    temporary, settings, get db() { return context.db; }, get base() { return base; },
+    temporary, settings, get db() { return context.db; }, get payments() { return context.payments; }, get base() { return base; },
     request, register, verify, login, administrator, admin, listing, listingWith, publish, proof, approve, close,
     async restart() {
       if (server.listening) await new Promise(resolve => server.close(resolve));

@@ -13,6 +13,7 @@
   "scripts": {
     "admin:user": "node scripts/admin-user.mjs",
     "dev": "node scripts/dev.mjs",
+    "dev:pagos": "node scripts/dev-pagos.mjs",
     "build": "npm run build --workspace=frontend",
     "start": "npm run start --workspace=backend",
     "test": "npm run test --workspace=backend",
@@ -24,6 +25,7 @@
     "assets": "node scripts/generate-demo-assets.mjs",
     "catalog:seed": "node scripts/cargar-catalogo.mjs",
     "backup": "node scripts/backup.mjs",
-    "backup:verify": "node scripts/backup.mjs --verify"
+    "backup:verify": "node scripts/backup.mjs --verify",
+    "pagos:verificar": "node scripts/verificar-mercado-pago.mjs"
   }
 }

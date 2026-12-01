@@ -1,7 +1,7 @@
 import { ApiError } from './validation.mjs';
 import { getListing } from './listings.mjs';
 import { publicationPlan } from './moderation.mjs';
-import { requireVerified } from './verification.mjs';
+import { requireAdvertiser } from './verification.mjs';
 
 // Volver a publicar: un aviso vencido se copia en una solicitud nueva, con los mismos datos y fotos, que
 // pasa otra vez por pago y revisión. El aviso anterior no cambia y conserva su historial.
@@ -17,7 +17,7 @@ function renewalConflict(ad) {
 }
 
 export function registerRenewRoutes(app, db, auth) {
-  app.post('/api/anuncios/:id/renovar', auth.requireUser, requireVerified, async (req, res) => {
+  app.post('/api/anuncios/:id/renovar', auth.requireUser, requireAdvertiser, async (req, res) => {
     const id = validId(req.params.id);
     const plan = await publicationPlan(db, req.body?.planId);
     const nuevoId = await db.transaction(async tx => {

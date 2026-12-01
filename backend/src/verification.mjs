@@ -4,7 +4,7 @@ import { publicUser } from './auth.mjs';
 
 // Celular verificado: el servidor genera un código de 6 dígitos y administración lo envía por
 // WhatsApp al número de la cuenta (no hay un proveedor de SMS). Quien escribe el código demuestra
-// que controla ese número. Sin verificar se puede mirar, pero no publicar.
+// que controla ese número. La verificación agrega una insignia; no bloquea el envío a revisión.
 const CODE_HOURS = 24;
 export const MAX_CODE_ATTEMPTS = 5;
 const codeHash = (userId, code) => createHash('sha256').update(`avisosur-verificacion:${userId}:${code}`).digest('hex');
@@ -27,6 +27,13 @@ export async function verificationStatus(db, user) {
 export function requireVerified(req, _res, next) {
   if (!req.user) return next(new ApiError(401, 'Inicia sesión para continuar.'));
   if (!isVerified(req.user)) return next(new ApiError(403, 'Verifica tu celular antes de publicar. Puedes hacerlo desde Mi cuenta.', { verificacion: 'Tu celular todavía no está verificado.' }));
+  next();
+}
+
+/** Toda cuenta personal puede enviar un aviso privado; la aprobación sigue siendo administrativa. */
+export function requireAdvertiser(req, _res, next) {
+  if (!req.user) return next(new ApiError(401, 'Inicia sesión para continuar.'));
+  if (req.user.es_demo && !isVerified(req.user)) return next(new ApiError(403, 'Crea una cuenta personal para enviar tu anuncio. La cuenta de ejemplo no admite publicaciones.', { verificacion: 'Usa tu propia cuenta y tu celular de contacto.' }));
   next();
 }
 

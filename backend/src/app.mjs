@@ -15,7 +15,7 @@ import { upload, preparePhotos, persistPhotos, MAX_IMAGE_MB } from './uploads.mj
 import { publicationPlan, registerModerationRoutes } from './moderation.mjs';
 import { registerRenewRoutes } from './renovacion.mjs';
 import { registerContactRoutes } from './contact.mjs';
-import { registerVerificationRoutes, requestVerification, requireVerified } from './verification.mjs';
+import { registerVerificationRoutes, requestVerification, requireAdvertiser } from './verification.mjs';
 import { registerReportRoutes } from './reports.mjs';
 import { compressedStatic, escapeAttribute, IMMUTABLE } from './static.mjs';
 
@@ -123,7 +123,7 @@ export async function createApp(overrides = {}) {
   });
   app.post('/api/auth/logout', async (req, res) => { await auth.destroySession(req, res); res.json({ message: 'Sesión cerrada.' }); });
   registerAccountSecurity(app, db, auth, config);
-  registerPayments(app, db, auth, config);
+  const payments = registerPayments(app, db, auth, config);
   registerPhotoImport(app, db, auth, config);
   registerLocalBoard(app, db, config);
   registerPhoneProvider(app, db, auth, config);
@@ -139,8 +139,8 @@ export async function createApp(overrides = {}) {
   registerVerificationRoutes(app, db, auth);
   registerReportRoutes(app, db, auth);
   registerEditRoutes(app, db, auth);
-  // Sin celular verificado se puede mirar, pero no publicar. Se comprueba antes de recibir las fotos.
-  app.post('/api/anuncios', auth.requireUser, requireVerified, upload, async (req, res) => {
+  // Una cuenta nueva puede enviar un anuncio privado sin esperar un código manual.
+  app.post('/api/anuncios', auth.requireUser, requireAdvertiser, upload, async (req, res) => {
     const data = await validateListing(req.body || {}, db, req.files?.length || 0);
     const plan = await publicationPlan(db, req.body?.planId);
     const photos = await preparePhotos(req.files);
@@ -199,7 +199,7 @@ export async function createApp(overrides = {}) {
     if (error.type === 'entity.too.large') return res.status(413).json({ message: 'La solicitud es demasiado grande.' });
     const status = error.status || 500;
     if (status >= 500) console.error('[AvisoSur] Error del servidor:', error.message);
-    res.status(status).json({ message: status >= 500 ? 'Ocurrió un problema. Inténtalo de nuevo.' : error.message, fields: error.fields || {} });
+    res.status(status).json({ message: status >= 500 && !(error instanceof ApiError) ? 'Ocurrió un problema. Inténtalo de nuevo.' : error.message, fields: error.fields || {} });
   });
-  return { app, db, config };
+  return { app, db, config, payments };
 }

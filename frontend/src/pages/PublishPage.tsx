@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ChevronRight, ImagePlus, X, MapPin, CheckCircle2, Lightbulb, MessageCircle, Package, Mail, UserRound, CalendarDays, ShieldCheck, ShieldAlert, CreditCard, Link2, LoaderCircle } from 'lucide-react';
 import type { Category, ListingDetail, PublicacionConfig } from '../types';
 import { ZONES } from '../types';
@@ -10,7 +10,6 @@ import { validatePublication } from '../services/validation';
 import { IMAGE_ACCEPT, isImageFile, prepareImage, readAsDataUrl } from '../services/images';
 import { ErrorState, FieldError } from '../components/States';
 import { LandmarkOptions } from '../components/LocalLandmarks';
-import { VerificationPanel } from '../components/VerificationPanel';
 import { useAuth } from '../context/AuthContext';
 import '../detail-publish.css';
 import '../publication-commerce.css';
@@ -49,6 +48,7 @@ export function PublishPage() {
   const categories = useResource<Category[]>('/categorias');
   const publication = useResource<PublicacionConfig>('/publicacion');
   const { user } = useAuth();
+  const navigate = useNavigate();
   const successRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState({ titulo: '', descripcion: '', categoriaId: '', subcategoria: '', tipoOperacion: 'venta', precio: '', zona: '', direccion: '', referencia: '', contacto: '', planId: '' });
   const renting = data.tipoOperacion === 'alquiler';
@@ -104,7 +104,7 @@ export function PublishPage() {
     event.preventDefault();
     if (submissionInFlight.current || published) return;
     setMessage('');
-    if (!user?.celularVerificado) { setMessage('Primero verifica tu celular en esta misma pantalla. Conservamos tus datos.'); return; }
+    if (!user || user.demo) { setMessage('Inicia sesión con tu cuenta personal para enviar tu anuncio.'); return; }
     const errors = validatePublication(data, photos.length); setFields(errors);
     if (Object.keys(errors).length) { setMessage('Completa los campos señalados. Conservamos lo que ya escribiste.'); return; }
     submissionInFlight.current = true;
@@ -119,6 +119,7 @@ export function PublishPage() {
     try {
       const listing = await api<ListingDetail>('/anuncios', { method: 'POST', body: form });
       setPublished(listing);
+      navigate('/mis-anuncios/' + listing.id + '/pago', { replace: true, state: { anuncioEnviado: true } });
     } catch (error) {
       submissionInFlight.current = false;
       setMessage(errorMessage(error));
@@ -138,8 +139,8 @@ export function PublishPage() {
     </div>
     {/* Bloque 3: formulario y vista previa del objeto Anuncio. */}
     {categories.error ? <ErrorState message={categories.error} retry={categories.reload}/> : <div className="publish-layout">
-      {user && !user.celularVerificado && <VerificationPanel/>}<form className="publish-form" onSubmit={submit} noValidate>
-        {user && !user.celularVerificado && <div className="commerce-notice publish-verify-notice" role="status"><ShieldAlert size={26} aria-hidden="true"/><div><strong>{user.demo ? 'Esta cuenta de muestra no puede publicar' : 'Verifica tu celular para publicar'}</strong><p>{user.demo ? 'Usa un número ficticio. Para publicar, crea tu propia cuenta y verifica tu celular.' : 'Puedes preparar tu aviso, pero para enviarlo tu celular debe estar verificado. AvisoSur te envía un código por WhatsApp.'}</p>{!user.demo && <a className="text-link" href="#verificacion">Verificar aquí sin perder mis datos <ArrowRight size={16} aria-hidden="true"/></a>}</div></div>}
+      <form className="publish-form" onSubmit={submit} noValidate>
+        {user?.demo && <div className="commerce-notice" role="status"><ShieldAlert size={26}/><div><strong>Usa una cuenta personal</strong><p>Esta cuenta de ejemplo no puede enviar anuncios. Crea tu propia cuenta para continuar.</p></div></div>}
         {message && <div className="error-banner" role="alert" ref={errorRef} tabIndex={-1}>{message}</div>}
         <LandmarkOptions/><fieldset className="publish-fields" disabled={busy || Boolean(published)}>
           <legend className="sr-only">Completa tu anuncio</legend>
@@ -174,7 +175,7 @@ export function PublishPage() {
           </section>
         </fieldset>
         {/* Bloque 4: acción principal que guarda el Anuncio. */}
-        <div className="publish-actions"><span><ShieldCheck size={20}/>{plan?`${price(plan.precio)} por ${plan.dias} días · Revisión y confirmación de pago`:'Elige un plan para continuar'}</span><div><Link className="button button-outline" to="/perfil">Cancelar</Link><button type="submit" className="button button-primary publish-submit" disabled={busy || preparingPhotos || Boolean(published) || categories.loading || publication.loading || !plan || !user?.celularVerificado}>{busy ? 'Enviando…' : published ? 'Anuncio enviado' : 'Enviar para revisión'}<ArrowRight size={20}/></button></div></div>
+        <div className="publish-actions"><span><ShieldCheck size={20}/>{plan?`${price(plan.precio)} por ${plan.dias} días · Revisión y confirmación de pago`:'Elige un plan para continuar'}</span><div><Link className="button button-outline" to="/perfil">Cancelar</Link><button type="submit" className="button button-primary publish-submit" disabled={busy || preparingPhotos || Boolean(published) || categories.loading || publication.loading || !plan || !user || user.demo}>{busy ? 'Enviando…' : published ? 'Anuncio guardado' : 'Guardar y continuar al pago'}<ArrowRight size={20}/></button></div></div>
         {/* Bloque 5: estado posterior a la publicación. */}
         {published && <div className="publish-success" role="status" aria-live="polite" ref={successRef} tabIndex={-1}><CheckCircle2 size={24}/><div><p>Tu anuncio se envió para revisión.</p><span>Aún no es público. Continúa con el pago y sigue la revisión desde tu cuenta.</span><Link to={'/mis-anuncios/' + published.id + '/pago'}>Continuar con el pago <ArrowRight size={18}/></Link></div></div>}
       </form>

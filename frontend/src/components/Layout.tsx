@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { Logo } from './Logo';
 import { Loading } from './States';
 import '../site-landscape.css';
+import '../premium.css';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Inicio', icon: House, end: true },
@@ -27,11 +28,11 @@ export function Layout() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  return <div className="site-shell">
+  return <div className={'site-shell premium-site' + (location.pathname === '/' ? ' is-home' : '')}>
     <div className="site-landscape" aria-hidden="true"><img src="/images/avisosur-titicaca-hero.webp" srcSet="/images/avisosur-titicaca-hero-800.webp 800w, /images/avisosur-titicaca-hero.webp 1672w" sizes="100vw" alt="" width={1672} height={941} fetchPriority="low" decoding="async"/></div>
     <a className="skip-link" href="#contenido">Saltar al contenido</a>
     <div className="topbar"><div className="container topbar-inner">
-      <span><ShieldCheck size={13}/>Cada aviso se revisa antes de publicarse</span>
+      <span><MapPin size={13}/>El tablón digital de Puno y Juliaca</span>
       <Link className="topbar-right" to="/ayuda/seguridad"><Handshake size={14}/>Consejos para comprar seguro</Link>
     </div></div>
     <header className="site-header">
@@ -39,9 +40,10 @@ export function Layout() {
         <Logo light className="header-logo"/>
         <nav className="desktop-nav" aria-label="Navegación principal">
           {NAV_ITEMS.map(({ icon: Icon, ...item }) => <NavLink key={item.to} to={item.to} end={item.end}><Icon size={17} aria-hidden="true"/>{item.label}</NavLink>)}
+          <Link to="/ayuda/soporte">Cómo publicar</Link>
         </nav>
         <div className="nav-actions">
-          <Link className="nav-login" to={user?.rol==='admin'?'/admin':user?'/perfil':'/login'}>{user?.rol==='admin'?<ShieldCheck size={18}/>:<UserRound size={18}/>} {user?.rol==='admin'?'Administración':user?userName:'Ingresar / Crear cuenta'}</Link>
+          <Link className="nav-login" to={user?.rol==='admin'?'/admin':user?'/perfil':'/login'}>{user?.rol==='admin'?<ShieldCheck size={18}/>:<UserRound size={18}/>} {user?.rol==='admin'?'Administración':user?userName:'Mi cuenta'}</Link>
           <Link className="button button-primary nav-publish" to="/publicar"><Plus size={18}/>Publicar anuncio</Link>
         </div>
         <button className="mobile-menu-button" aria-expanded={menu} aria-controls="mobile-nav" aria-label={menu ? 'Cerrar menú' : 'Abrir menú'} onClick={() => setMenu(value => !value)}>{menu ? <X/> : <Menu/>}<span>{menu ? 'Cerrar' : 'Menú'}</span></button>
@@ -57,14 +59,15 @@ export function Layout() {
     {error && <div className="connection-banner" role="alert">{error}</div>}
     <main id="contenido"><Suspense fallback={<Loading page/>}><Outlet/></Suspense></main>
     <footer className="site-footer">
-      <div className="container footer-lead"><h2>¿Buscas moto, cuarto<br/><span>o electrodoméstico?</span></h2><Link to="/anuncios" className="footer-explore">Ver los avisos <ArrowUpRight size={27}/></Link></div>
+      <div className="container footer-lead"><h2>Las oportunidades del sur.<br/><span>Ahora más cerca de ti.</span></h2><Link to="/anuncios" className="footer-explore">Explorar anuncios <ArrowUpRight size={27}/></Link></div>
       <div className="container footer-columns">
-        <div className="footer-brand"><Logo light/><p>Avisos clasificados de Puno, Juliaca y otras localidades del sur del Perú.</p><span className="footer-region"><MapPin size={15}/>Puno · Juliaca · Sur del Perú</span></div>
+        <div className="footer-brand"><Logo light/><p>El tablón de anuncios de tu comunidad, en internet. Publica, descubre y conecta con personas de tu zona.</p><span className="footer-region"><MapPin size={15}/>Puno · Juliaca · Sur del Perú</span></div>
         <div className="footer-links"><strong>Descubre</strong><Link to="/anuncios?categoriaId=1">Vehículos</Link><Link to="/anuncios?categoriaId=2">Inmuebles</Link><Link to="/anuncios?categoriaId=3">Electrodomésticos</Link><Link to="/categorias">Todas las categorías</Link></div>
         <div className="footer-links"><strong>Cerca de ti</strong><Link to="/anuncios?zona=Puno">Puno</Link><Link to="/anuncios?zona=Juliaca">Juliaca</Link><Link to={'/anuncios?zona=' + encodeURIComponent('Otras localidades del sur del Perú')}>Otras localidades del sur</Link><Link to="/publicar">Publica tu anuncio</Link></div>
         <div className="footer-links"><strong>Estamos para orientarte</strong><Link to="/ayuda/seguridad">Consejos para comprar y vender</Link><Link to="/ayuda/terminos">Términos de publicación</Link><Link to="/ayuda/privacidad">Privacidad</Link><Link to="/ayuda/soporte">Ayuda para publicar</Link><a href="/creditos-fotos.html">Créditos de fotografías</a></div>
       </div>
       <div className="container footer-bottom"><span>© {new Date().getFullYear()} AvisoSur · UNA Puno</span><span className="footer-demo"><ShieldCheck size={14}/>Publicación sujeta a revisión, pago confirmado y vigencia.</span></div>
     </footer>
+    <nav className="mobile-bottom-nav" aria-label="Accesos rápidos"><NavLink to="/" end><House size={20}/><span>Inicio</span></NavLink><NavLink to="/anuncios"><Compass size={20}/><span>Buscar</span></NavLink><NavLink to="/publicar" className="bottom-publish"><span className="bottom-publish-icon"><Plus size={21}/></span><span>Publicar</span></NavLink><NavLink to={user?.rol === 'admin' ? '/admin' : '/perfil'}>{user?.rol === 'admin' ? <ShieldCheck size={20}/> : <UserRound size={20}/>}<span>{user?.rol === 'admin' ? 'Administrar' : 'Mi cuenta'}</span></NavLink></nav>
   </div>;
 }

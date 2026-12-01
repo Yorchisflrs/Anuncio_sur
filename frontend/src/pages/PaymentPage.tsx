@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3, CreditCard, ImagePlus, LockKeyhole, QrCode, ShieldCheck, UploadCloud } from 'lucide-react';
 import type { ListingDetail, PublicacionConfig } from '../types';
 import { useResource } from '../hooks/useResource';
@@ -13,6 +13,7 @@ import { CheckoutPayment, SamePhonePayment } from '../components/CheckoutPayment
 
 export function PaymentPage() {
   const { id } = useParams();
+  const location = useLocation();
   const listing = useResource<ListingDetail>('/anuncios/' + id);
   const configuration = useResource<PublicacionConfig>('/publicacion');
   const [file, setFile] = useState<File | null>(null);
@@ -41,6 +42,7 @@ export function PaymentPage() {
   const ad=listing.data, status=publicationStatus(ad), payment=configuration.data?.pago;
   const published=status.key==='activo',closed=['vencido','baja'].includes(status.key);
   return <div className="container page-section payment-page">
+    {location.state?.anuncioEnviado && <div className="commerce-success" role="status"><strong>Tu anuncio se guardó y se envió para revisión.</strong><p>Ahora completa el pago. Administración lo aprobará antes de que aparezca en el catálogo.</p></div>}
     <div className="breadcrumb"><Link to="/perfil">Mi perfil</Link><ArrowRight size={14}/><span>Pago y revisión</span></div>
     <div className="page-heading"><span className="section-kicker">TU PUBLICACIÓN, PASO A PASO</span><h1>{published?'Tu anuncio ya está publicado':'Completa tu publicación'}</h1><p>{ad.estadoPago==='confirmado'?'Tu pago está registrado. Sigue aquí la revisión de tu anuncio.':'Puedes pagar con el QR y adjuntar tu comprobante, o usar el pago automático cuando esté habilitado.'}</p></div>
     <ol className="payment-steps"><li className="is-complete"><CheckCircle2/>Anuncio enviado</li><li className={ad.estadoPago==='confirmado'?'is-complete':''}><CreditCard/>Pago</li><li className={ad.pago?.comprobanteUrl||ad.estadoPago==='confirmado'?'is-complete':''}><UploadCloud/>{ad.estadoPago==='confirmado'?'Pago registrado':'Comprobante'}</li><li className={published?'is-complete':''}><ShieldCheck/>Aprobación</li></ol>

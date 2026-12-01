@@ -9,6 +9,8 @@ const DESCRIPTIONS: Record<number, string> = {
   1: 'Motos, autos y mototaxis en venta en Puno, Juliaca y el sur.',
   2: 'Habitaciones y departamentos en alquiler, casas, terrenos y locales comerciales.',
   3: 'Refrigeradoras, lavadoras, televisores, cocinas y otros equipos para el hogar.',
+  4: 'Oportunidades de trabajo en cocina, conducción, ventas y otros oficios.',
+  5: 'Reparaciones, clases y servicios de personas de tu comunidad.',
 };
 
 export function CategoriesPage() {
@@ -16,7 +18,7 @@ export function CategoriesPage() {
   const total = categories.data?.reduce((sum, category) => sum + category.total, 0);
   return <div className="container page-section categories-page">
     <div className="breadcrumb"><Link to="/">Inicio</Link><ChevronRight size={12}/><span>Categorías</span></div>
-    <div className="directory-hero"><div><span className="section-kicker">CATEGORÍAS</span><h1>Vehículos, inmuebles<br/><span>y electrodomésticos.</span></h1><p>Elige una categoría o subcategoría para ver sus avisos con precio, zona y fotos.</p></div><div className="directory-summary"><LayoutGrid size={30}/><strong>{total ?? '—'}</strong><span>anuncios activos</span><Link to="/anuncios">Ver todo el catálogo <ArrowUpRight size={17}/></Link></div></div>
+    <div className="directory-hero"><div><span className="section-kicker">ELIGE POR DÓNDE EMPEZAR</span><h1>Un tablón.<br/><span>Muchas posibilidades.</span></h1><p>Vivienda, vehículos, hogar, empleos y servicios. Encuentra lo que necesitas por categoría.</p></div><div className="directory-summary"><LayoutGrid size={30}/><strong>{total ?? '—'}</strong><span>anuncios en el catálogo</span><Link to="/anuncios">Explorar todos <ArrowUpRight size={17}/></Link></div></div>
     {categories.loading ? <Loading page label="Cargando categorías…"/> : categories.error ? <ErrorState message={categories.error} retry={categories.reload}/> : <div className="category-directory">{categories.data?.map((category, index) => {
       const Icon = CATEGORY_ICONS[category.id] || LayoutGrid;
       return <article key={category.id} className="category-panel" data-category={category.id}>

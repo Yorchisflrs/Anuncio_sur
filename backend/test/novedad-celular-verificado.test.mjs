@@ -18,16 +18,20 @@ describe('Novedad · Celular verificado', () => {
   const confirm = (cookie, codigo) => app.request('/perfil/verificacion/confirmar', jsonRequest({ codigo }, cookie));
   const wrongCode = codigo => codigo === '000000' ? '111111' : '000000';
 
-  it('Un usuario sin verificar puede mirar avisos, pero si intenta publicar recibe 403', async () => {
+  it('Una cuenta nueva sin verificar puede enviar un aviso privado, sin recibir una insignia falsa', async () => {
     const user = await app.register('sin-verificar', {}, { verificado: false });
     assert.equal(user.celularVerificado, false);
     assert.equal((await app.request('/anuncios', { headers: { Cookie: user.cookie } })).response.status, 200);
     const before = (await app.db.get('SELECT COUNT(*) AS n FROM anuncios')).n;
     const files = await fs.readdir(app.settings.uploadDir).catch(() => []);
-    const { response, body } = await app.listing(user.cookie, { titulo: 'No debe publicarse sin verificar' });
-    assert.equal(response.status, 403); assert(body.fields.verificacion);
-    assert.equal((await app.db.get('SELECT COUNT(*) AS n FROM anuncios')).n, before);
-    assert.deepEqual(await fs.readdir(app.settings.uploadDir).catch(() => []), files, 'Las fotos no se guardan si la cuenta no está verificada.');
+    const { response, body } = await app.listing(user.cookie, { titulo: 'Aviso pendiente de una cuenta nueva' });
+    assert.equal(response.status, 201, JSON.stringify(body));
+    assert.equal(body.moderacion, 'pendiente'); assert.equal(body.estadoPago, 'pendiente');
+    assert.equal(body.vendedor.verificado, false);
+    assert.equal((await app.db.get('SELECT COUNT(*) AS n FROM anuncios')).n, before + 1);
+    assert.equal((await fs.readdir(app.settings.uploadDir)).length, files.length + 1);
+    assert.equal((await app.request('/anuncios/' + body.id)).response.status, 404);
+    assert.equal((await app.request('/anuncios')).body.total, 0);
   });
 
   it('Al registrarse, la cuenta queda pendiente en la lista de administración', async () => {

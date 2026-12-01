@@ -15,9 +15,10 @@ const origins = [], mails = [], payments = new Map();
 let sequence = 8000;
 const app = await createIsolatedApp({ frontendDist: path.join(root, 'frontend', 'dist'), appOrigin: 'https://avisosur-test.example', allowedOrigins: origins,
   twilioAccountSid: 'local-test', twilioAuthToken: 'local-test', twilioVerifySid: 'local-test', phoneRequest: async (endpoint, body) => ({ status: endpoint === 'VerificationCheck' && body.Code === '123456' ? 'approved' : 'pending' }),
-  sendMail: async mail => mails.push(mail), mpAccessToken: 'local-test', mpWebhookSecret: 'test-signature', mpLive: false,
+  sendMail: async mail => mails.push(mail), mpAccessToken: 'local-test', mpWebhookSecret: 'test-signature', mpCollectorId: '123', mpLive: false,
   paymentRequest: async (endpoint, options) => {
-    if (endpoint === '/checkout/preferences') { const data = JSON.parse(options.body), payment = { id: ++sequence, status: 'approved', currency_id: 'PEN', transaction_amount: data.items[0].unit_price, live_mode: false, external_reference: data.external_reference }; payments.set(String(payment.id), payment); return { id: 'pref-' + payment.id, sandbox_init_point: 'https://sandbox.mercadopago.com.pe/local-test/' + payment.id }; }
+    if (endpoint === '/users/me') return { id: 123, site_id: 'MPE', tags: ['test_user'] };
+    if (endpoint === '/checkout/preferences') { const data = JSON.parse(options.body), payment = { id: ++sequence, status: 'approved', currency_id: 'PEN', collector_id: 123, transaction_amount: data.items[0].unit_price, live_mode: false, external_reference: data.external_reference }; payments.set(String(payment.id), payment); return { id: 'pref-' + payment.id, init_point: 'https://www.mercadopago.com.pe/local-test/' + payment.id }; }
     if (endpoint.startsWith('/v1/payments/search')) return { results: [...payments.values()].filter(p => p.external_reference === new URL('https://test' + endpoint).searchParams.get('external_reference')) };
     return payments.get(endpoint.split('/').pop());
   },
@@ -43,7 +44,7 @@ try {
     activePage = page;
     page.on('response', response => { if (response.url().includes('/api/') && response.status() >= 400) console.log('API:', response.status(), new URL(response.url()).pathname); });
     await context.route('https://**/*', async route => {
-      const url = route.request().url(), match = /sandbox\.mercadopago\.com\.pe\/local-test\/(\d+)/.exec(url);
+      const url = route.request().url(), match = /www\.mercadopago\.com\.pe\/local-test\/(\d+)/.exec(url);
       if (!match) return route.abort();
       const payment = payments.get(match[1]);
       const row = await app.db.get('SELECT anuncio_id FROM ordenes_pago WHERE id = ?', payment.external_reference);
@@ -60,11 +61,8 @@ try {
     await page.locator('input[name="celular"]').fill('91000030' + index);
     await page.locator('input[name="password"]').fill(TEST_PASSWORD); await page.locator('input[name="confirmacion"]').fill(TEST_PASSWORD);
     await page.getByRole('button', { name: 'Crear mi cuenta', exact: true }).click();
-    await page.waitForURL('**/perfil'); await checkWidth(page, persona.name + ' perfil');
-    await page.locator('.verification-request').click(); await page.getByText('Código por SMS vigente.', { exact: false }).waitFor();
-    await page.locator('.verification-form input').fill('123456'); await page.locator('.verification-form button').click();
-    await page.getByText('Celular verificado', { exact: true }).first().waitFor();
-    await page.goto(app.base + '/publicar');
+    await page.waitForURL('**/publicar'); await checkWidth(page, persona.name + ' publicación inmediata');
+    assert.equal((await app.db.get('SELECT celular_verificado FROM usuarios WHERE correo = ?', 'persona-' + index + '@avisosur-test.local')).celular_verificado, 0);
     await page.locator('input[type="file"]').setInputFiles({ name: 'cuarto-prueba.png', mimeType: 'image/png', buffer: photo });
     await page.locator('.photo-previews img').waitFor();
     await page.locator('[name="titulo"]').fill('Cuarto de prueba ' + persona.name);
@@ -74,10 +72,10 @@ try {
     await page.locator('[name="precio"]').fill('350'); await page.locator('[name="zona"]').selectOption('Puno');
     await page.locator('[name="referencia"]').fill('UNA Puno');
     await checkWidth(page, persona.name + ' publicar');
-    await page.getByRole('button', { name: 'Enviar para revisión', exact: true }).click();
-    await page.getByText('Tu anuncio se envió para revisión.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Guardar y continuar al pago', exact: true }).click();
+    await page.waitForURL('**/mis-anuncios/*/pago');
+    await page.getByText('Tu anuncio se guardó y se envió para revisión.', { exact: true }).waitFor();
     await page.screenshot({ path: path.join(evidence, persona.name + '-enviado.png'), fullPage: false });
-    await page.getByRole('link', { name: 'Continuar con el pago' }).click();
     await page.getByRole('button', { name: /Pagar S\/ 5 con Mercado Pago/ }).click();
     await page.getByRole('heading', { name: 'Pago confirmado', exact: true }).waitFor({ timeout: 20000 });
     await checkWidth(page, persona.name + ' pago');
@@ -98,7 +96,7 @@ try {
     const inputs = page.locator('input[type="password"]'); await inputs.nth(0).fill('NuevaFraseSegura2026!'); await inputs.nth(1).fill('NuevaFraseSegura2026!');
     await page.getByRole('button', { name: 'Guardar contraseña' }).click(); await page.getByText('Tu contraseña se cambió.', { exact: false }).waitFor();
     assert(!page.url().includes(token));
-    results.push({ persona: persona.name, engine: persona.name === 'webkit-ios' ? 'WebKit' : 'Chromium', viewport: [persona.width, persona.height], registro: true, smsSimulado: true, publicacion: true, pagoSimulado: true, revision: true, referencia: true, afiche: true, recuperacionCorreoSimulada: true, desbordamiento: false });
+    results.push({ persona: persona.name, engine: persona.name === 'webkit-ios' ? 'WebKit' : 'Chromium', viewport: [persona.width, persona.height], registro: true, sesionAutomatica: true, publicacionSinCodigoManual: true, publicacion: true, pagoSimulado: true, revision: true, referencia: true, afiche: true, recuperacionCorreoSimulada: true, desbordamiento: false });
     await context.close();
   }
   // Herramienta administrativa con OCR real sobre una imagen creada para la prueba.

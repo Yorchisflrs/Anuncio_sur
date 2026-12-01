@@ -54,9 +54,9 @@ describe('Integración · Recorrido completo de un cuarto en alquiler (acta CA-0
     assert(cookieFrom(response), 'El ingreso abre una sesión nueva.');
   });
 
-  it('CA-05 · Sin celular verificado no puede publicar, y no queda nada guardado', async () => {
-    const intento = await app.listing(arrendador.cookie, { titulo });
-    assert.equal(intento.response.status, 403); assert(intento.body.fields.verificacion);
+  it('CA-05 · Una cuenta sin verificar puede preparar el aviso, pero los datos incompletos se rechazan', async () => {
+    const intento = await app.listing(arrendador.cookie, { titulo }, 0);
+    assert.equal(intento.response.status, 422); assert(intento.body.fields.fotos);
     assert.equal((await get('/perfil/anuncios', arrendador.cookie)).body.length, 0);
   });
 

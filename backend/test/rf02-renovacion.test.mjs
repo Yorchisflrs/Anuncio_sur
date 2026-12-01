@@ -54,14 +54,17 @@ describe('RF-02 · Volver a publicar un aviso vencido', () => {
     assert.equal(await totalListings(), count);
   });
 
-  it('Sin celular verificado devuelve 403 aunque el aviso sea propio', async () => {
+  it('El propietario sin verificar puede renovar; la nueva solicitud sigue pendiente de pago y aprobación', async () => {
     const { seller, ad } = await expiredListing();
     await app.db.run('UPDATE usuarios SET celular_verificado = 0 WHERE id = ?', seller.id);
     const count = await totalListings();
     const result = await renew(ad.id, seller.cookie);
-    assert.equal(result.response.status, 403);
-    assert(result.body.fields.verificacion);
-    assert.equal(await totalListings(), count);
+    assert.equal(result.response.status, 201, JSON.stringify(result.body));
+    assert.equal(result.body.moderacion, 'pendiente');
+    assert.equal(result.body.estadoPago, 'pendiente');
+    assert.equal(result.body.vendedor.verificado, false);
+    assert.equal(await totalListings(), count + 1);
+    assert.equal((await app.request('/anuncios/' + result.body.id)).response.status, 404);
   });
 
   it('Un identificador que no es un entero positivo, o que no existe, devuelve 404', async () => {

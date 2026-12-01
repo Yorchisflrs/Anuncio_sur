@@ -28,11 +28,11 @@ export function authServices(db, config) {
       if (previousToken) await db.run('DELETE FROM sesiones WHERE token_hash = ?', digest(previousToken));
       const token = randomBytes(32).toString('hex');
       await db.run('INSERT INTO sesiones (token_hash, usuario_id, expira) VALUES (?, ?, ?)', digest(token), userId, new Date(Date.now() + cookieOptions.maxAge).toISOString());
-      res.cookie('avisosur_session', token, cookieOptions);
+      res.cookie('avisosur_session', token, { ...cookieOptions, secure: config.secureCookie || res.req.secure });
     },
     async destroySession(req, res) {
       if (req.cookies.avisosur_session) await db.run('DELETE FROM sesiones WHERE token_hash = ?', digest(req.cookies.avisosur_session));
-      res.clearCookie('avisosur_session', { ...cookieOptions, maxAge: undefined });
+      res.clearCookie('avisosur_session', { ...cookieOptions, secure: config.secureCookie || req.secure, maxAge: undefined });
     },
   };
 }

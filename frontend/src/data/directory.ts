@@ -1,4 +1,4 @@
-import { CarFront, Building2, Refrigerator } from 'lucide-react';
+import { CarFront, Building2, Refrigerator, BriefcaseBusiness, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Category } from '../types';
 
@@ -11,7 +11,7 @@ export const REPORT_REASONS = [
 ];
 
 // Íconos de las categorías activas en el backend (por id). Solo se muestran las que existen.
-export const CATEGORY_ICONS: Record<number, LucideIcon> = { 1: CarFront, 2: Building2, 3: Refrigerator };
+export const CATEGORY_ICONS: Record<number, LucideIcon> = { 1: CarFront, 2: Building2, 3: Refrigerator, 4: BriefcaseBusiness, 5: Wrench };
 
 // Las mismas categorías mientras responde la API: la página se dibuja con su alto final y no salta (CLS).
 export const CATEGORY_FALLBACK: Category[] = [{ id: 1, nombre: 'Vehículos', subcategorias: [], total: 0 }, { id: 2, nombre: 'Inmuebles', subcategorias: [], total: 0 }, { id: 3, nombre: 'Electrodomésticos', subcategorias: [], total: 0 }];
@@ -76,8 +76,12 @@ export const INFO_TOPICS: Record<string, InfoTopic> = {
   },
   soporte: {
     kicker: 'AYUDA', title: 'Ayuda para publicar',
-    intro: '¿Tienes problemas para publicar o ingresar? Revisa estas soluciones rápidas.',
+    intro: 'AvisoSur lleva el tablón de anuncios del mercado a tu celular. Prepara tu publicación desde donde estés y sigue su revisión en tu cuenta.',
     points: [
+      'Para publicar, crea una cuenta con tu nombre, correo y celular. Al registrarte ingresas automáticamente y ya puedes preparar tu anuncio. Verificar el celular es opcional y agrega una insignia.',
+      'Pulsa Publicar, añade de una a siete fotos y completa el título, descripción, precio y ubicación. Puedes preparar todo desde tu celular.',
+      'Elige un plan: el formulario muestra el costo y los días de publicación antes de enviar. El costo del plan es distinto del precio de lo que ofreces.',
+      'Pulsa Guardar y continuar al pago. Si Mercado Pago está habilitado, puedes usar su botón; con Yape, adjunta el comprobante para que administración lo confirme.',
       'Puedes subir fotos JPG, PNG, WebP o HEIC del celular; las fotos grandes se reducen automáticamente.',
       'Si una foto HEIC del iPhone no se abre, elige «Más compatible» en Ajustes > Cámara > Formatos o compártela como JPG.',
       'Si no puedes ingresar, revisa que tu correo o celular estén bien escritos.',
