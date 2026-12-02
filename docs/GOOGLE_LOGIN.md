@@ -21,9 +21,10 @@ Registrar estas URI de redirección, exactamente:
 ```text
 http://127.0.0.1:3001/api/auth/google/callback
 https://avisosur-production.up.railway.app/api/auth/google/callback
+https://avisur.digital/api/auth/google/callback
 ```
 
-La página principal de la aplicación es `https://avisosur-production.up.railway.app` y su política de privacidad está en `/ayuda/privacidad`. Al añadir el dominio propio, debe registrarse también su URI de retorno en este mismo cliente.
+El dominio propio es `https://avisur.digital` y su política de privacidad está en `/ayuda/privacidad`. El propietario confirmó que añadió su URI de retorno al mismo cliente OAuth, conservando las anteriores. Railway sirve el dominio por HTTPS en el puerto interno 8080; gestiona los registros ANAME y TXT y la renovación del certificado. `APP_ORIGIN` debe usar `https://avisur.digital`. Las páginas de la dirección anterior de Railway redirigen al dominio propio conservando ruta y consulta; las API, los archivos y las notificaciones se atienden sin esa redirección.
 
 En `C:\xampp\htdocs\AnuncioSur\.env`:
 
@@ -49,7 +50,7 @@ En Railway se usan `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` como variables pr
 
 ## Validación realizada
 
-- 204 pruebas aprobadas y 0 fallidas; una prueba opcional de MySQL omitida.
+- 206 pruebas aprobadas y 0 fallidas; una prueba opcional de MySQL omitida. Incluye la redirección de los enlaces anteriores, la conservación de los retornos de pago y la protección del origen de los formularios al usar el dominio propio.
 - Se verifican firma falsa, emisor/audiencia incorrectos, vencimiento, nonce, state ajeno o repetido, vinculación con contraseña, segundo factor administrativo y conservación de usuarios antiguos. Las firmas de prueba se validan con la biblioteca oficial y certificados locales aislados.
 - Compilación y comprobación de tipos correctas.
 - Prueba de navegador a 1280 × 800 y 360 × 800: botón en ambos formularios, ingreso manual conservado, retorno a publicar, anuncio privado con su contacto y pantalla de seguridad apropiada para Google. Proveedor OAuth simulado; no corresponde a una autenticación con una cuenta real de Google.

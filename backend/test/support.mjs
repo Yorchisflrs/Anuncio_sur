@@ -36,6 +36,9 @@ export async function createIsolatedApp(overrides = {}) {
     privateUploadDir: path.join(temporary, 'private'),
     frontendDist: path.join(temporary, 'no-frontend'),
     secureCookie: false,
+    googleClientId: '',
+    googleClientSecret: '',
+    googleRedirectUri: '',
     demoPassword: DEMO_TEST_PASSWORD,
     ...overrides,
   };

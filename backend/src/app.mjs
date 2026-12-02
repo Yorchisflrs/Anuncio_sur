@@ -195,6 +195,13 @@ export async function createApp(overrides = {}) {
     // JS, CSS, HTML y SVG van comprimidos con Brotli o gzip; lo que tiene hash en /assets se guarda un año en el navegador.
     const frontend = compressedStatic(config.frontendDist, { cacheControl: urlPath => urlPath.startsWith('/assets/') ? IMMUTABLE : 'no-cache' });
     const sendFrontend = async (req, res) => {
+      // Los enlaces anteriores conservan su ruta al pasar al dominio propio.
+      // API, salud, archivos y notificaciones se atienden antes de este HTML.
+      const hostname = String(req.hostname || '').toLowerCase();
+      if (config.production && hostname.endsWith('.up.railway.app') && hostname !== new URL(config.appOrigin).hostname) {
+        res.set('Cache-Control', 'no-store');
+        return res.redirect(308, config.appOrigin + req.originalUrl);
+      }
       const head = '<meta name="csp-nonce" content="' + res.locals.cspNonce + '">' + await listingHead(db, req.path);
       if (!frontend.sendFile(req, res, 'index.html', head)) res.sendFile('index.html', { root: config.frontendDist });
     };
