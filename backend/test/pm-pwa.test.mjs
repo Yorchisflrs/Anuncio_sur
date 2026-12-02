@@ -34,6 +34,24 @@ async function manifest() {
   return response.json();
 }
 
+test('Checkout: el script de seguridad tiene un nonce por documento y no habilita scripts inline arbitrarios', async () => {
+  const nonces = new Set();
+  for (const route of ['/', '/index.html', '/mis-anuncios/1/pago']) {
+    const response = await fetch(server.base + route);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const nonce = html.match(/<meta name="csp-nonce" content="([a-zA-Z0-9+/=]+)">/)?.[1];
+    assert(nonce); nonces.add(nonce);
+    const csp = response.headers.get('content-security-policy');
+    const scripts = csp.split(';').find(p => p.startsWith('script-src '));
+    assert(scripts.includes("'nonce-" + nonce + "'"));
+    assert(scripts.includes('https://www.mercadopago.com'));
+    assert(!scripts.includes("'unsafe-inline'"));
+    assert(csp.includes('https://api.mercadopago.com'));
+  }
+  assert.equal(nonces.size, 3);
+});
+
 async function workerHarness() {
   const handlers = new Map();
   const entries = new Map();

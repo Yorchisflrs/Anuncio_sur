@@ -6,6 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { defaultConfig, projectRoot } from './config.mjs';
 import { openDatabase } from './database.mjs';
 import { authServices, publicUser } from './auth.mjs';
@@ -52,7 +53,14 @@ export async function createApp(overrides = {}) {
   const auth = authServices(db, config);
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
-  app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, imgSrc: ["'self'", 'data:', 'blob:', 'https:'], frameSrc: ["'self'", 'https://www.openstreetmap.org'] } } }));
+  app.use((_req, res, next) => { res.locals.cspNonce = randomBytes(18).toString('base64'); next(); });
+  app.use(helmet({ contentSecurityPolicy: { directives: {
+    upgradeInsecureRequests: null,
+    scriptSrc: ["'self'", (_req, res) => "'nonce-" + res.locals.cspNonce + "'", 'https://www.mercadopago.com', 'https://http2.mlstatic.com'],
+    connectSrc: ["'self'", 'https://api.mercadopago.com', 'https://api.mercadolibre.com', 'https://http2.mlstatic.com'],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+    frameSrc: ["'self'", 'https://www.openstreetmap.org', 'https://www.mercadopago.com', 'https://www.mercadolibre.com', 'https://http2.mlstatic.com'],
+  } } }));
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -182,12 +190,15 @@ export async function createApp(overrides = {}) {
   if (fs.existsSync(path.join(config.frontendDist, 'index.html'))) {
     // JS, CSS, HTML y SVG van comprimidos con Brotli o gzip; lo que tiene hash en /assets se guarda un año en el navegador.
     const frontend = compressedStatic(config.frontendDist, { cacheControl: urlPath => urlPath.startsWith('/assets/') ? IMMUTABLE : 'no-cache' });
+    const sendFrontend = async (req, res) => {
+      const head = '<meta name="csp-nonce" content="' + res.locals.cspNonce + '">' + await listingHead(db, req.path);
+      if (!frontend.sendFile(req, res, 'index.html', head)) res.sendFile('index.html', { root: config.frontendDist });
+    };
+    app.get('/index.html', sendFrontend);
     app.use(frontend);
     app.use(express.static(config.frontendDist, { index: false, setHeaders: (res, file) => { if (path.relative(config.frontendDist, file).startsWith('assets' + path.sep)) res.set('Cache-Control', IMMUTABLE); } }));
     // Con `root`, la ruta funciona aunque una carpeta superior empiece con punto (por ejemplo, ~/.local).
-    app.get('/{*path}', async (req, res) => {
-      if (!frontend.sendFile(req, res, 'index.html', await listingHead(db, req.path))) res.sendFile('index.html', { root: config.frontendDist });
-    });
+    app.get('/{*path}', sendFrontend);
   }
   app.use((error, _req, res, _next) => {
     if (error.name === 'MulterError') {

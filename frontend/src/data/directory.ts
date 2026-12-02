@@ -71,6 +71,7 @@ export const INFO_TOPICS: Record<string, InfoTopic> = {
       'El celular de tus avisos no aparece en el catálogo: se muestra solo a quien pulsa «Ver contacto del vendedor», con un límite de pedidos por persona.',
       'En Mi cuenta ves cuántas personas pidieron tu contacto. De quienes lo piden sin cuenta solo guardamos un código cifrado, no su dirección.',
       'Las contraseñas nunca se muestran a otros usuarios.',
+        'Al abrir la opción de Mercado Pago, se utilizan datos técnicos del navegador para verificar el dispositivo. Al continuar al checkout, compartimos tu correo y los datos de la publicación con Mercado Pago; los datos de tu billetera o tarjeta se ingresan en su página segura.',
       'Puedes dar de baja tus anuncios en cualquier momento desde Mi cuenta.'
     ]
   },

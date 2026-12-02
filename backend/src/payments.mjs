@@ -26,6 +26,37 @@ function validateCheckout(value) {
   try { const u = new URL(value); if (u.protocol === 'https:' && /(^|\.)mercadopago\.(com|com\.pe)$/.test(u.hostname)) return u.href; } catch {}
   throw new ApiError(503, 'No recibimos un enlace de pago válido.');
 }
+function checkoutContext(req, ad, config, order) {
+  const deviceId = req.get('x-meli-session-id');
+  if (deviceId && !/^[a-zA-Z0-9._-]{8,1024}$/.test(deviceId)) throw new ApiError(422, 'No pudimos validar este navegador. Recarga la página de pago.');
+  const back = `${config.appOrigin}/mis-anuncios/${ad.id}/pago`;
+  return {
+    headers: deviceId ? { 'X-meli-session-id': deviceId } : {},
+    body: {
+      items: [{ id: String(ad.id), title: 'Publicación en AvisoSur: ' + ad.titulo, description: `Servicio de publicación de un anuncio durante ${ad.dias_vigencia} días. Revisión administrativa incluida.`, category_id: 'services', quantity: 1, currency_id: 'PEN', unit_price: order.monto_centimos / 100 }],
+      payer: { email: req.user.correo },
+      statement_descriptor: 'AVISOSUR',
+      external_reference: order.id,
+      ...(webhookReady(config) ? { notification_url: config.appOrigin + '/api/pagos/webhook' } : {}),
+      back_urls: { success: back + '?retorno=aprobado', failure: back + '?retorno=fallido', pending: back + '?retorno=pendiente' },
+      // Las URL locales como https://localhost no admiten retorno automático.
+      ...(publicHttpsOrigin(config.appOrigin) ? { auto_return: 'approved' } : {}),
+    },
+  };
+}
+function paymentFeedback(payment) {
+  const state = String(payment.status);
+  let message = 'El estado de tu pago fue consultado con Mercado Pago.';
+  if (state === 'rejected') message = payment.status_detail === 'cc_rejected_high_risk'
+    ? 'Mercado Pago rechazó este intento por seguridad. Tu anuncio sigue guardado. Elige otro medio en Mercado Pago o consulta a su soporte con el número de operación.'
+    : payment.status_detail === 'cc_rejected_insufficient_amount'
+      ? 'El medio de pago no tiene saldo suficiente. Revisa tu saldo o elige otro medio en Mercado Pago.'
+      : 'Mercado Pago rechazó este intento. Tu anuncio sigue guardado; puedes elegir otro medio de pago.';
+  if (['pending', 'in_process', 'authorized'].includes(state)) message = 'Mercado Pago está procesando tu pago. Consulta el estado antes de volver a pagar.';
+  if (state === 'approved') message = 'Pago confirmado. Administración revisará tu anuncio antes de publicarlo.';
+  if (['refunded', 'charged_back', 'cancelled'].includes(state)) message = 'Mercado Pago informa que el pago fue devuelto o anulado. Administración debe revisar la publicación.';
+  return { id: String(payment.id), estado: state, detalle: String(payment.status_detail || ''), medio: String(payment.payment_method_id || ''), fecha: payment.date_created || '', mensaje: message };
+}
 export function validSignature(req, secret) {
   const id = String(req.query['data.id'] || '').toLowerCase(), requestId = req.get('x-request-id') || '';
   const parts = Object.fromEntries(String(req.get('x-signature') || '').split(',').map(s => s.trim().split('=')));
@@ -64,10 +95,12 @@ export function registerPayments(app, db, auth, config) {
     if (!await accountReady()) throw new ApiError(503, 'La cuenta de cobro no está lista. Puedes usar el QR y enviar tu comprobante.');
     const ad = await ownListing(db, req.params.id, req.user);
     if (ad.estado !== 'activo' || ad.estado_pago === 'confirmado' || ad.moderacion === 'rechazado' || ad.es_demo) throw new ApiError(409, 'Este anuncio no admite un nuevo pago. Revisa su estado.');
+    // Validar antes de reservar una orden: un dato incorrecto del navegador no deja una orden huérfana.
+    checkoutContext(req, ad, config, { id: '', monto_centimos: ad.monto_publicacion_centimos });
     const order = await db.transaction(async tx => {
       const locked = await tx.get('SELECT * FROM anuncios WHERE id = ?' + (tx.kind === 'mysql' ? ' FOR UPDATE' : ''), ad.id);
       if (locked.estado_pago === 'confirmado' || locked.estado !== 'activo') throw new ApiError(409, 'El anuncio ya cambió de estado.');
-      const existing = await tx.get("SELECT * FROM ordenes_pago WHERE anuncio_id = ? AND estado IN ('creando','pendiente') ORDER BY creado DESC LIMIT 1", ad.id);
+      const existing = await tx.get("SELECT * FROM ordenes_pago WHERE anuncio_id = ? AND estado IN ('creando','pendiente','pending','in_process','authorized','rejected') ORDER BY creado DESC LIMIT 1", ad.id);
       if (existing?.checkout_url) return existing;
       // Un timeout puede haber creado la preferencia en el proveedor: no se crea otra automáticamente.
       if (existing) throw new ApiError(409, 'Hay un pago en preparación. Administración debe revisar la orden antes de reintentarlo.');
@@ -75,16 +108,17 @@ export function registerPayments(app, db, auth, config) {
       await tx.run('INSERT INTO ordenes_pago (id, anuncio_id, monto_centimos, creado, actualizado) VALUES (?, ?, ?, ?, ?)', id, ad.id, ad.monto_publicacion_centimos, now, now);
       return { id, monto_centimos: ad.monto_publicacion_centimos };
     });
-    if (order.checkout_url) return res.json({ url: order.checkout_url, orden: order.id, pruebas: !config.mpLive });
-    const back = `${config.appOrigin}/mis-anuncios/${ad.id}/pago`;
-    const pref = await mp(config, '/checkout/preferences', { method: 'POST', body: JSON.stringify({
-      items: [{ id: String(ad.id), title: 'Publicación en AvisoSur: ' + ad.titulo, quantity: 1, currency_id: 'PEN', unit_price: order.monto_centimos / 100 }],
-      external_reference: order.id,
-      ...(webhookReady(config) ? { notification_url: config.appOrigin + '/api/pagos/webhook' } : {}),
-      back_urls: { success: back + '?retorno=aprobado', failure: back + '?retorno=fallido', pending: back + '?retorno=pendiente' },
-      // Las URL locales como https://localhost no admiten retorno automático.
-      ...(publicHttpsOrigin(config.appOrigin) ? { auto_return: 'approved' } : {}),
-    }) });
+    const context = checkoutContext(req, ad, config, order);
+    if (order.checkout_url) {
+      const attempts = await syncOrder(order);
+      const current = await db.get('SELECT estado_pago FROM anuncios WHERE id = ?', ad.id);
+      if (current.estado_pago === 'confirmado') throw new ApiError(409, 'Tu pago ya está confirmado. Actualiza el estado de tu publicación.');
+      if (attempts.some(p => ['pending', 'in_process', 'authorized'].includes(p.estado))) throw new ApiError(409, 'Mercado Pago está procesando un pago. Consulta su estado antes de volver a pagar.');
+      // El rechazo de un intento no invalida la preferencia: conservarla evita crear cobros paralelos.
+      await mp(config, '/checkout/preferences/' + encodeURIComponent(order.preferencia), { method: 'PUT', headers: context.headers, body: JSON.stringify(context.body) });
+      return res.json({ url: order.checkout_url, orden: order.id, pruebas: !config.mpLive });
+    }
+    const pref = await mp(config, '/checkout/preferences', { method: 'POST', headers: context.headers, body: JSON.stringify(context.body) });
     const checkout = validateCheckout(pref.init_point);
     await db.run("UPDATE ordenes_pago SET preferencia = ?, checkout_url = ?, estado = 'pendiente', actualizado = ? WHERE id = ?", String(pref.id), checkout, new Date().toISOString(), order.id);
     res.json({ url: checkout, orden: order.id, pruebas: !config.mpLive });
@@ -133,13 +167,14 @@ export function registerPayments(app, db, auth, config) {
       return null;
     });
     if (changed) await notifyListing(db, config, changed, 'Tu pago fue confirmado. Administración revisará el contenido antes de publicarlo.');
-    return payment.status;
+    return paymentFeedback(payment);
   }
   async function syncOrder(order) {
     const result = await mp(config, '/v1/payments/search?external_reference=' + encodeURIComponent(order.id));
     const ids = new Set((result.results || []).map(payment => String(payment.id)));
     if (order.pago_id) ids.add(String(order.pago_id));
-    for (const id of ids) await applyPayment(id);
+    const feedback = [];
+    for (const id of ids) feedback.push(await applyPayment(id));
     if (!order.preferencia && order.estado === 'creando') {
       const preferences = await mp(config, '/checkout/preferences/search?external_reference=' + encodeURIComponent(order.id));
       const found = preferences.elements?.[0];
@@ -151,13 +186,16 @@ export function registerPayments(app, db, auth, config) {
         await db.run("UPDATE ordenes_pago SET estado = 'no_creada', actualizado = ? WHERE id = ? AND estado = 'creando'", new Date().toISOString(), order.id);
       }
     }
+    return feedback;
   }
   app.post('/api/anuncios/:id/pagos/sincronizar', auth.requireUser, limit, async (req, res) => {
     if (!paymentsReady(config)) throw new ApiError(503, 'El pago automático todavía no está habilitado.');
     const ad = await ownListing(db, req.params.id, req.user);
     const orders = await db.all('SELECT * FROM ordenes_pago WHERE anuncio_id = ? ORDER BY creado DESC LIMIT 5', ad.id);
-    for (const order of orders) await syncOrder(order);
-    res.json({ message: 'Estado consultado directamente con Mercado Pago.' });
+    const results = [];
+    for (const order of orders) results.push(...await syncOrder(order));
+    results.sort((a, b) => (Date.parse(b.fecha) || 0) - (Date.parse(a.fecha) || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
+    res.json({ message: 'Estado consultado directamente con Mercado Pago.', resultado: results[0] || null });
   });
   app.post('/api/pagos/webhook', async (req, res) => {
     if (!paymentsReady(config)) throw new ApiError(503, 'Pagos sin configurar.');

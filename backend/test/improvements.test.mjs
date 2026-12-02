@@ -64,17 +64,20 @@ test('Verificación SMS: envío al número de la cuenta, código incorrecto y co
   const result = await app.request('/perfil/verificacion/sms/confirmar', jsonRequest({ codigo: '123456' }, user.cookie)); assert.equal(result.response.status, 200); assert.equal(result.body.usuario.celularVerificado, true);
 });
 async function paymentSetup(t, webhookSecret = 'webhook-test') {
-  const calls = [], preferences = [], payment = { id: 771, status: 'approved', currency_id: 'PEN', transaction_amount: 5, live_mode: false, collector_id: 123 };
+  const calls = [], requests = [], preferences = [], payment = { id: 771, status: 'approved', currency_id: 'PEN', transaction_amount: 5, live_mode: false, collector_id: 123 };
+  const attempts = [payment];
   const app = await isolatedApp(t, { appOrigin: origin, mpAccessToken: 'test-local', mpWebhookSecret: webhookSecret, mpCollectorId: '123', mpLive: false, paymentRequest: async (url, options) => {
     calls.push(url);
+    requests.push({ url, options });
     if (url === '/users/me') return { id: 123, site_id: 'MPE', tags: ['test_user'] };
-    if (url.startsWith('/v1/payments/search?')) return { results: [payment] };
+    if (url.startsWith('/v1/payments/search?')) return { results: attempts };
     if (url === '/checkout/preferences') { const preference = JSON.parse(options.body); preferences.push(preference); payment.external_reference = preference.external_reference; return { id: 'pref-local', init_point: 'https://www.mercadopago.com.pe/checkout/test' }; }
+    if (url === '/checkout/preferences/pref-local' && options?.method === 'PUT') return { id: 'pref-local', init_point: 'https://www.mercadopago.com.pe/checkout/test' };
     return payment;
   } });
   const user = await app.register('pagador'), created = await app.listing(user.cookie);
   const webhook = () => { const id = String(payment.id), ts = String(Date.now()), requestId = 'local-request'; const v1 = createHmac('sha256', 'webhook-test').update(`id:${id};request-id:${requestId};ts:${ts};`).digest('hex'); return app.request('/pagos/webhook?data.id=' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-request-id': requestId, 'x-signature': `ts=${ts},v1=${v1}` }, body: JSON.stringify({ type: 'payment' }) }); };
-  return { app, user, ad: created.body, payment, calls, preferences, webhook };
+  return { app, user, ad: created.body, payment, calls, requests, preferences, attempts, webhook };
 }
 test('Pago: solo se habilita con un origen HTTPS público', () => {
   const config = { mpAccessToken: 'test-local', mpWebhookSecret: 'webhook-test', mpCollectorId: '123', mpLive: false };
@@ -127,7 +130,8 @@ test('Pago: una cuenta de prueba no se acepta como cobrador productivo', async t
   assert.equal((await app.request('/anuncios/' + ad.body.id + '/checkout', jsonRequest({}, user.cookie))).response.status, 503);
 });
 test('Pago: importe del servidor, checkout reutilizado y acceso privado', async t => {
-  const { app, user, ad, calls, preferences } = await paymentSetup(t);
+  const { app, user, ad, calls, preferences, attempts } = await paymentSetup(t);
+  attempts.length = 0;
   const first = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({ monto: 0.01 }, user.cookie));
   const repeat = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
   assert.equal(first.response.status, 200); assert.equal(first.body.url, repeat.body.url); assert.equal(calls.filter(c => c === '/checkout/preferences').length, 1);
@@ -135,6 +139,61 @@ test('Pago: importe del servidor, checkout reutilizado y acceso privado', async 
   assert.equal(preferences[0].auto_return, 'approved');
   assert.equal((await app.db.get('SELECT * FROM ordenes_pago WHERE anuncio_id = ?', ad.id)).monto_centimos, 500);
   const stranger = await app.register('ajeno'); assert.equal((await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, stranger.cookie))).response.status, 403);
+});
+
+test('Pago: envía el correo autenticado, el servicio y el dispositivo sin aceptar el importe del navegador', async t => {
+  const { app, user, ad, preferences, requests } = await paymentSetup(t);
+  const request = jsonRequest({ monto: 0.01, payer: { email: 'ajeno@example.com' } }, user.cookie);
+  request.headers['X-Meli-Session-Id'] = 'dispositivo.real-del-navegador.123';
+  assert.equal((await app.request('/anuncios/' + ad.id + '/checkout', request)).response.status, 200);
+  assert.equal(preferences[0].payer.email, user.correo);
+  assert.equal(preferences[0].payer.phone, undefined, 'El celular de contacto del aviso no se presume como la billetera de pago.');
+  assert.equal(preferences[0].items[0].unit_price, 5);
+  assert.equal(preferences[0].items[0].category_id, 'services');
+  assert.match(preferences[0].items[0].description, /publicación.*7 días/i);
+  assert.equal(preferences[0].statement_descriptor, 'AVISOSUR');
+  assert.equal(requests.find(r => r.url === '/checkout/preferences').options.headers['X-meli-session-id'], request.headers['X-Meli-Session-Id']);
+});
+
+test('Pago: identificador de dispositivo inválido no reserva una orden', async t => {
+  const { app, user, ad, calls } = await paymentSetup(t);
+  const request = jsonRequest({}, user.cookie); request.headers['X-Meli-Session-Id'] = 'identificador con espacios';
+  assert.equal((await app.request('/anuncios/' + ad.id + '/checkout', request)).response.status, 422);
+  assert.equal((await app.db.get('SELECT COUNT(*) AS n FROM ordenes_pago')).n, 0);
+  assert(!calls.includes('/checkout/preferences'));
+});
+
+test('Pago: devuelve el rechazo verificado y reutiliza la preferencia para elegir otro medio', async t => {
+  const { app, user, ad, payment, preferences, requests } = await paymentSetup(t);
+  const first = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  payment.status = 'rejected'; payment.status_detail = 'cc_rejected_high_risk'; payment.payment_method_id = 'yape';
+  const sync = await app.request('/anuncios/' + ad.id + '/pagos/sincronizar', jsonRequest({ status: 'approved', payment_id: '999' }, user.cookie));
+  assert.equal(sync.response.status, 200);
+  assert.deepEqual(sync.body.resultado, { id: '771', estado: 'rejected', detalle: 'cc_rejected_high_risk', medio: 'yape', fecha: '', mensaje: 'Mercado Pago rechazó este intento por seguridad. Tu anuncio sigue guardado. Elige otro medio en Mercado Pago o consulta a su soporte con el número de operación.' });
+  assert.equal((await app.db.get('SELECT estado_pago FROM anuncios WHERE id = ?', ad.id)).estado_pago, 'pendiente');
+  const retry = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  assert.equal(retry.response.status, 200); assert.equal(retry.body.orden, first.body.orden); assert.equal(retry.body.url, first.body.url);
+  assert.equal(preferences.length, 1); assert.equal((await app.db.get('SELECT COUNT(*) AS n FROM ordenes_pago')).n, 1);
+  assert(requests.some(r => r.url === '/checkout/preferences/pref-local' && r.options.method === 'PUT'));
+});
+
+test('Pago: un pago en proceso bloquea nuevos intentos sin crear otra preferencia', async t => {
+  const { app, user, ad, payment, preferences } = await paymentSetup(t);
+  await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  payment.status = 'pending';
+  const repeat = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  assert.equal(repeat.response.status, 409); assert.match(repeat.body.message, /procesando/);
+  assert.equal(preferences.length, 1); assert.equal((await app.db.get('SELECT COUNT(*) AS n FROM ordenes_pago')).n, 1);
+});
+
+test('Pago: reconoce un pago aprobado antes de volver a abrir el checkout', async t => {
+  const { app, user, ad, preferences } = await paymentSetup(t);
+  await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  const repeat = await app.request('/anuncios/' + ad.id + '/checkout', jsonRequest({}, user.cookie));
+  assert.equal(repeat.response.status, 409); assert.match(repeat.body.message, /confirmado/);
+  assert.equal(preferences.length, 1);
+  assert.equal((await app.db.get('SELECT estado_pago FROM anuncios WHERE id = ?', ad.id)).estado_pago, 'confirmado');
+  assert.equal((await app.request('/anuncios')).body.total, 0, 'El pago no sustituye la aprobación de administración.');
 });
 test('Pago: firma falsa no confirma; webhook repetido no publica ni extiende vigencia', async t => {
   const { app, user, ad, webhook } = await paymentSetup(t);
