@@ -14,6 +14,8 @@ export const isVerified = user => Boolean(Number(user?.celular_verificado));
 
 /** Deja pendiente la verificación de una cuenta para que administración le envíe un código. */
 export async function requestVerification(db, userId) {
+  const user = await db.get('SELECT celular FROM usuarios WHERE id = ?', userId);
+  if (!user || !/^9\d{8}$/.test(user.celular || '')) throw new ApiError(422, 'La cuenta todavía no tiene un celular para verificar.');
   const clause = db.kind === 'mysql' ? 'ON DUPLICATE KEY UPDATE solicitado = VALUES(solicitado)' : 'ON CONFLICT(usuario_id) DO UPDATE SET solicitado = excluded.solicitado';
   await db.run(`INSERT INTO verificaciones_celular (usuario_id, solicitado) VALUES (?, ?) ${clause}`, userId, new Date().toISOString());
 }
@@ -47,6 +49,7 @@ export async function markVerified(db, userId, method) {
 async function unverifiedAccount(db, id) {
   const user = await db.get('SELECT * FROM usuarios WHERE id = ?', validUserId(id));
   if (!user) throw new ApiError(404, 'No encontramos esta cuenta.');
+  if (!/^9\d{8}$/.test(user.celular || '')) throw new ApiError(422, 'Esta cuenta todavía no tiene un celular para verificar.');
   if (user.es_demo) throw new ApiError(403, 'La cuenta de demostración usa un número ficticio y no se puede verificar.');
   if (isVerified(user)) throw new ApiError(409, 'Este celular ya está verificado.');
   return user;
@@ -82,7 +85,7 @@ export function registerVerificationRoutes(app, db, auth) {
   app.get('/api/admin/verificaciones', auth.requireAdmin, async (_req, res) => {
     const rows = await db.all(`SELECT u.id, u.nombre, u.celular, u.fecha_registro, v.solicitado, v.codigo_hash, v.expira, v.enviado, v.intentos
       FROM usuarios u LEFT JOIN verificaciones_celular v ON v.usuario_id = u.id
-      WHERE u.celular_verificado = 0 AND u.es_demo = 0 ORDER BY (v.solicitado IS NULL), v.solicitado DESC, u.fecha_registro DESC LIMIT 200`);
+      WHERE u.celular_verificado = 0 AND u.es_demo = 0 AND u.celular IS NOT NULL ORDER BY (v.solicitado IS NULL), v.solicitado DESC, u.fecha_registro DESC LIMIT 200`);
     res.json(rows.map(row => ({ usuarioId: Number(row.id), nombre: row.nombre || 'Sin nombre para mostrar', celular: row.celular, fechaRegistro: row.fecha_registro, solicitado: row.solicitado || null, codigoEnviado: row.enviado || null, codigoVigente: Boolean(row.codigo_hash && Date.parse(row.expira) > Date.now() && Number(row.intentos) < MAX_CODE_ATTEMPTS), expira: row.expira || null })));
   });
 

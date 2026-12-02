@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import { migrateMysql } from './migrations.mjs';
+import { migrateGoogleMysql } from './google-schema.mjs';
 
 // La aplicación conserva las fechas ISO en UTC. DATETIME no lleva zona horaria,
 // por lo que se convierte solo en el límite con MySQL.
@@ -53,7 +54,7 @@ export async function openMysqlDatabase(config) {
     throw new Error('No se pudo abrir el esquema MySQL de AvisoSur. Ejecuta database/avisosur_mysql.sql en phpMyAdmin y revisa DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASSWORD.', { cause: error });
   }
   const queries = mysqlQueries(pool);
-  try { await migrateMysql(pool); } catch (error) { await pool.end(); throw error; }
+  try { await migrateMysql(pool); await migrateGoogleMysql(pool); } catch (error) { await pool.end(); throw error; }
   return {
     ...queries,
     async transaction(work) {

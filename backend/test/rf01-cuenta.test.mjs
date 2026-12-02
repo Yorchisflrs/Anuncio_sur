@@ -27,7 +27,11 @@ describe('RF-01 · Cuenta y acceso', () => {
     assert.equal(response.status, 201);
     const row = await app.db.get('SELECT * FROM usuarios WHERE id = ?', body.usuario.id);
     const token = cookieFrom(response).split('=')[1];
-    assert(!JSON.stringify(body).includes('password')); assert(!JSON.stringify(body).includes(row.password_hash)); assert(!JSON.stringify(body).includes(token));
+    const serialized = JSON.stringify(body);
+    // El indicador booleano passwordLocal permite adaptar la seguridad de cuentas Google;
+    // los campos de credenciales y sus valores siguen prohibidos en toda la respuesta.
+    assert(!/"(?:password|password_hash|passwordHash|token|token_hash|access_token|refresh_token)"\s*:/.test(serialized));
+    assert(!serialized.includes(TEST_PASSWORD)); assert(!serialized.includes(row.password_hash)); assert(!serialized.includes(token));
     const session = await app.db.get('SELECT token_hash FROM sesiones WHERE usuario_id = ?', row.id);
     assert.match(session.token_hash, /^[a-f0-9]{64}$/); assert.notEqual(session.token_hash, token);
   });

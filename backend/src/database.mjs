@@ -4,6 +4,7 @@ import path from 'node:path';
 import { seedDatabase } from './seed.mjs';
 import { openMysqlDatabase } from './mysql.mjs';
 import { migrateSqlite } from './migrations.mjs';
+import { migrateGoogleSqlite } from './google-schema.mjs';
 
 export async function openDatabase(config) {
   if (config.databaseClient === 'mysql') return openMysqlDatabase(config);
@@ -17,8 +18,8 @@ export async function openDatabase(config) {
     CREATE TABLE IF NOT EXISTS usuarios (
       id INTEGER PRIMARY KEY,
       correo TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      celular TEXT NOT NULL UNIQUE CHECK(length(celular) = 9),
-      password_hash TEXT NOT NULL,
+      celular TEXT UNIQUE CHECK(length(celular) = 9),
+      password_hash TEXT,
       es_demo INTEGER NOT NULL DEFAULT 0,
       fecha_registro TEXT NOT NULL
     );
@@ -70,6 +71,7 @@ export async function openDatabase(config) {
   `);
   db.function('normalizar', { deterministic: true }, value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
   migrateSqlite(db);
+  migrateGoogleSqlite(db);
   db.prepare('DELETE FROM sesiones WHERE expira <= ?').run(new Date().toISOString());
   if (config.seed !== false) await seedDatabase(db, config);
   const raw = {

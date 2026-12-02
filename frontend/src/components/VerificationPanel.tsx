@@ -16,7 +16,7 @@ export function VerificationPanel() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'confirm' | 'request' | null>(null);
-  if (!user || user.demo) return null;
+  if (!user || user.demo || !user.celular) return null;
   if (user.celularVerificado) return <section id="verificacion" className="verification-panel is-verified" aria-label="Verificación del celular"><BadgeCheck size={28} aria-hidden="true"/><div><strong>Celular verificado</strong><p>Tus avisos muestran la insignia «Celular verificado» junto a tu nombre.</p></div></section>;
 
   async function confirm(event: FormEvent) {

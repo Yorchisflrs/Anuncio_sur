@@ -12,6 +12,9 @@ export async function migrateImprovements(db) {
   const adId = userId;
   const tail = mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
   for (const sql of [
+    `CREATE TABLE IF NOT EXISTS google_identidades (google_sub VARCHAR(255) PRIMARY KEY, usuario_id ${userId} NOT NULL UNIQUE REFERENCES usuarios(id), creado VARCHAR(24) NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS google_oauth_flujos (estado_hash VARCHAR(64) PRIMARY KEY, navegador_hash VARCHAR(64) NOT NULL, verificador VARCHAR(128) NOT NULL, nonce VARCHAR(64) NOT NULL, siguiente VARCHAR(300) NOT NULL, expira VARCHAR(24) NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS google_vinculaciones (token_hash VARCHAR(64) PRIMARY KEY, google_sub VARCHAR(255) NOT NULL, usuario_id ${userId} NOT NULL REFERENCES usuarios(id), expira VARCHAR(24) NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS cuenta_tokens (token_hash VARCHAR(64) PRIMARY KEY, usuario_id ${userId} NOT NULL REFERENCES usuarios(id), tipo VARCHAR(24) NOT NULL, codigo_hash VARCHAR(64), intentos INTEGER NOT NULL DEFAULT 0, expira VARCHAR(24) NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ordenes_pago (id VARCHAR(64) PRIMARY KEY, anuncio_id ${adId} NOT NULL REFERENCES anuncios(id), monto_centimos INTEGER NOT NULL, estado VARCHAR(30) NOT NULL DEFAULT 'creando', preferencia VARCHAR(120), checkout_url VARCHAR(600), pago_id VARCHAR(120) UNIQUE, creado VARCHAR(24) NOT NULL, actualizado VARCHAR(24) NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS importaciones (id VARCHAR(64) PRIMARY KEY, usuario_id ${userId} NOT NULL REFERENCES usuarios(id), foto VARCHAR(100) NOT NULL, texto TEXT NOT NULL, origen VARCHAR(200) NOT NULL, creado VARCHAR(24) NOT NULL)`,

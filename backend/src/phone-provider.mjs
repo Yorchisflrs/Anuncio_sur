@@ -17,6 +17,7 @@ export function registerPhoneProvider(app, db, auth, config) {
   app.post('/api/perfil/verificacion/sms', auth.requireUser, limit, async (req, res) => {
     if (!phoneReady(config)) throw new ApiError(503, 'El envío automático todavía no está habilitado. Puedes pedir el código a administración.');
     if (req.user.celular_verificado || req.user.es_demo) throw new ApiError(409, 'Esta cuenta no necesita o no admite verificación.');
+    if (!/^9\d{8}$/.test(req.user.celular || '')) throw new ApiError(422, 'La cuenta todavía no tiene un celular para verificar.');
     const previous = await db.get('SELECT * FROM verificaciones_celular WHERE usuario_id = ?', req.user.id);
     if (previous?.enviado && Date.now() - Date.parse(previous.enviado) < 60000) throw new ApiError(429, 'Espera un minuto antes de pedir otro código.');
     await provider(config, 'Verifications', { To: '+51' + req.user.celular, Channel: 'sms', Locale: 'es' });

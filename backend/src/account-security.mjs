@@ -19,7 +19,7 @@ export async function adminChallenge(db, config, user) {
   return { segundoFactor: true, desafio: challenge };
 }
 
-export function registerAccountSecurity(app, db, auth, config) {
+export function registerAccountSecurity(app, db, auth, config, googleAuth) {
   const limit = rateLimit({ windowMs: 15 * 60000, limit: config.recoveryAttemptLimit ?? 8, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Espera unos minutos antes de volver a intentarlo.' } });
   app.get('/api/auth/opciones', (_req, res) => res.json({ correoDisponible: mailReady(config) || Boolean(config.sendMail), segundoFactorAdmin: Boolean(config.adminEmail2fa) }));
   app.post('/api/auth/recuperar', limit, async (req, res) => {
@@ -69,6 +69,7 @@ export function registerAccountSecurity(app, db, auth, config) {
     if (!userId) throw new ApiError(401, 'Código incorrecto, vencido o sin intentos. Inicia sesión nuevamente.');
     const user = await db.get('SELECT * FROM usuarios WHERE id = ?', userId);
     if (user?.rol !== 'admin') throw new ApiError(403, 'La cuenta ya no tiene permiso administrativo.');
+    await googleAuth?.attachPending(req, res, user);
     await auth.createSession(userId, res, req.cookies.avisosur_session);
     res.json({ usuario: publicUser(user) });
   });

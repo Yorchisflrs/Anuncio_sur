@@ -22,7 +22,11 @@ if (production) {
   }
 }
 export const defaultConfig = {
+  production,
   appOrigin: new URL(appOrigin).origin,
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  googleRedirectUri: process.env.GOOGLE_REDIRECT_URI || '',
   mailApiKey: process.env.RESEND_API_KEY || '',
   mailFrom: process.env.MAIL_FROM || '',
   adminEmail2fa: process.env.ADMIN_EMAIL_2FA === 'true',

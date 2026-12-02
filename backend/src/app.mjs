@@ -44,6 +44,7 @@ import { registerPayments } from './payments.mjs';
 import { registerPhotoImport } from './photo-import.mjs';
 import { registerLocalBoard } from './local-board.mjs';
 import { registerPhoneProvider } from './phone-provider.mjs';
+import { registerGoogleAuth } from './google-auth.mjs';
 
 export async function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
@@ -96,6 +97,7 @@ export async function createApp(overrides = {}) {
     res.json(rows.map(row => ({ id: row.id, nombre: row.nombre, subcategorias: typeof row.subcategorias === 'string' ? JSON.parse(row.subcategorias) : row.subcategorias, total: row.total })));
   });
   app.get('/api/auth/me', (req, res) => res.json({ usuario: req.user ? publicUser(req.user) : null }));
+  const googleAuth = registerGoogleAuth(app, db, auth, config, loginLimit);
   app.post('/api/auth/registro', loginLimit, async (req, res) => {
     const data = validateRegistration(req.body || {});
     const hash = await bcrypt.hash(data.password, 12);
@@ -126,11 +128,12 @@ export async function createApp(overrides = {}) {
     if (!user || !valid) throw new ApiError(401, 'El correo, celular o contraseña no es correcto.');
     const challenge = await adminChallenge(db, config, user);
     if (challenge) return res.status(202).json(challenge);
+    await googleAuth.attachPending(req, res, user);
     await auth.createSession(user.id, res, req.cookies.avisosur_session);
     res.json({ usuario: publicUser(user) });
   });
   app.post('/api/auth/logout', async (req, res) => { await auth.destroySession(req, res); res.json({ message: 'Sesión cerrada.' }); });
-  registerAccountSecurity(app, db, auth, config);
+  registerAccountSecurity(app, db, auth, config, googleAuth);
   const payments = registerPayments(app, db, auth, config);
   registerPhotoImport(app, db, auth, config);
   registerLocalBoard(app, db, config);
@@ -150,6 +153,7 @@ export async function createApp(overrides = {}) {
   // Una cuenta nueva puede enviar un anuncio privado sin esperar un código manual.
   app.post('/api/anuncios', auth.requireUser, requireAdvertiser, upload, async (req, res) => {
     const data = await validateListing(req.body || {}, db, req.files?.length || 0);
+    if (!data.contacto && !req.user.celular) throw new ApiError(422, 'Añade tu WhatsApp para que puedan contactarte.', { contacto: 'Escribe un celular peruano de nueve dígitos.' });
     const plan = await publicationPlan(db, req.body?.planId);
     const photos = await preparePhotos(req.files);
     const saved = await persistPhotos(photos, config.uploadDir);

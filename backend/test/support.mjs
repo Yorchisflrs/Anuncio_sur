@@ -21,7 +21,7 @@ export const jsonRequest = (body, cookie = '', method = 'POST') => ({
   headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
   body: JSON.stringify(body),
 });
-export const cookieFrom = response => response.headers.get('set-cookie')?.split(';')[0] || '';
+export const cookieFrom = response => response.headers.getSetCookie().find(cookie => cookie.startsWith('avisosur_session='))?.split(';')[0] || '';
 
 /**
  * Aplicación real escuchando por HTTP en un puerto libre, con SQLite y archivos
@@ -119,7 +119,7 @@ export async function createIsolatedApp(overrides = {}) {
     return approved.body;
   }
   return {
-    temporary, settings, get db() { return context.db; }, get payments() { return context.payments; }, get base() { return base; },
+    temporary, settings, get config() { return context.config; }, get db() { return context.db; }, get payments() { return context.payments; }, get base() { return base; },
     request, register, verify, login, administrator, admin, listing, listingWith, publish, proof, approve, close,
     async restart() {
       if (server.listening) await new Promise(resolve => server.close(resolve));

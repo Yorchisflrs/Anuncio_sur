@@ -103,7 +103,7 @@ export function registerModerationRoutes(app, db, auth, config) {
     const users = await db.get('SELECT COUNT(*) AS total FROM usuarios');
     const reports = await db.get("SELECT COUNT(*) AS total, COUNT(DISTINCT anuncio_id) AS avisos FROM reportes WHERE estado = 'pendiente'");
     const hidden = await db.get('SELECT COUNT(*) AS n FROM anuncios WHERE revision_reportes = 1');
-    const unverified = await db.get('SELECT COUNT(*) AS n FROM usuarios WHERE celular_verificado = 0 AND es_demo = 0');
+    const unverified = await db.get('SELECT COUNT(*) AS n FROM usuarios WHERE celular_verificado = 0 AND es_demo = 0 AND celular IS NOT NULL');
     res.json({ anuncios:Number(totals.anuncios),usuarios:Number(users.total),pendientes:Number(totals.pendientes||0),aprobados:Number(totals.aprobados||0),rechazados:Number(totals.rechazados||0),activos:Number(totals.activos||0),vencidos:Number(totals.vencidos||0),pagosEnRevision:Number(totals.pagosEnRevision||0),pagosConfirmados:Number(totals.pagosConfirmados||0),ingresos:Number(totals.ingreso_centimos||0)/100,
       reportesPendientes:Number(reports.total||0),avisosReportados:Number(reports.avisos||0),ocultosPorReportes:Number(hidden.n||0),celularesSinVerificar:Number(unverified.n||0) });
   });

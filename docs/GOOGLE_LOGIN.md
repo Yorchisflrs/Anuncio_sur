@@ -1,0 +1,58 @@
+# Acceso con Google en AvisoSur
+
+Implementación: 2 de diciembre de 2026. Rama: `feat/google-login`.
+
+## Recorrido
+
+«Continuar con Google» está en ingreso y registro. Google permite seleccionar la cuenta y confirmar el acceso. AvisoSur valida la identidad en el servidor, abre su propia sesión y vuelve al destino solicitado, por ejemplo `/publicar`.
+
+Una cuenta nueva obtiene el nombre y el correo verificado. El teléfono se solicita en el anuncio, donde sigue siendo necesario para recibir contactos; no se inventa un celular ni una contraseña. Si el correo ya pertenece a una cuenta manual, se pide su contraseña de AvisoSur una sola vez para vincular Google. Los accesos siguientes pueden hacerse con Google. Los administradores conservan sus permisos y su segundo factor cuando está habilitado.
+
+## Activación pendiente en Google Cloud
+
+La cuenta propietaria debe crear un cliente OAuth de tipo **Aplicación web** en [Google Auth Platform](https://console.cloud.google.com/auth/clients). Nombre sugerido del proyecto y la aplicación: AvisoSur. Público: externo. Los permisos de este acceso se limitan a `openid`, `email` y `profile`.
+
+Si se utiliza una cuenta institucional como propietaria, elegir **Externo** en Público/Audience: **Interno** limitaría el ingreso a la organización. La institución debe permitir crear el proyecto y la aplicación externa. Si Google Cloud indica que falta un permiso de la organización, corresponde solicitarlo a su administrador. El código de AvisoSur no restringe el acceso a un correo o dominio concreto. Google contempla una excepción para el acceso que solo solicita `openid`, correo y perfil: no exige una lista de usuarios de prueba para esos permisos básicos. Las restricciones que tenga la propia cuenta institucional siguen aplicándose. Revisar el estado de publicación antes de habilitar el servicio para todos.
+
+Registrar estas URI de redirección, exactamente:
+
+```text
+http://127.0.0.1:3001/api/auth/google/callback
+https://avisosur-production.up.railway.app/api/auth/google/callback
+```
+
+La página principal de la aplicación es `https://avisosur-production.up.railway.app` y su política de privacidad está en `/ayuda/privacidad`. Al añadir el dominio propio, debe registrarse también su URI de retorno en este mismo cliente.
+
+En `C:\xampp\htdocs\AnuncioSur\.env`:
+
+```dotenv
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://127.0.0.1:3001/api/auth/google/callback
+```
+
+Los valores reales se guardan exclusivamente en la configuración privada. No se incluyen en Git, documentos ni mensajes. Si se descarga el JSON del cliente, debe corresponder a AvisoSur y permanecer fuera del repositorio. Reiniciar el servidor después de guardar los valores.
+
+En Railway se usan `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` como variables privadas. Dejar `GOOGLE_REDIRECT_URI` vacío para derivarlo de `APP_ORIGIN`; nunca copiar la URI de localhost a producción. La configuración incompleta mantiene disponible el ingreso manual y muestra Google como pendiente de activación.
+
+## Seguridad y datos
+
+- Biblioteca oficial `google-auth-library`, flujo de código de autorización, PKCE S256, `state` vinculado al navegador y `nonce`, con vencimiento y uso único.
+- Validación de firma, emisor, destinatario, expiración y correo verificado. La identidad persistente se identifica con `sub` de Google; el correo por sí solo no vincula una cuenta manual.
+- Cookies de sesión HttpOnly y SameSite=Strict. Las cookies temporales del retorno OAuth son HttpOnly y SameSite=Lax; en HTTPS se usa Secure.
+- Las credenciales, códigos y tokens de Google no se registran ni llegan al frontend. Se solicita acceso en línea, sin conservar refresh tokens.
+- No se asigna el rol administrador por un correo o dominio de Google.
+- Tablas nuevas: `google_identidades`, `google_oauth_flujos` y `google_vinculaciones`. `usuarios.celular` y `usuarios.password_hash` admiten NULL para las cuentas que solo usan Google. La migración conserva los datos, índices y relaciones de los usuarios existentes; el registro manual sigue exigiendo teléfono y contraseña.
+- Respaldo local previo: `backups/antes-google-2026-12-02`; SQL y archivos con integridad verificada. Los respaldos son privados y no se versionan. La migración local de MySQL conservó los 6 usuarios, 52 anuncios y 54 fotos; las dos columnas ahora admiten NULL y ningún usuario existente perdió datos.
+
+## Validación realizada
+
+- 204 pruebas aprobadas y 0 fallidas; una prueba opcional de MySQL omitida.
+- Se verifican firma falsa, emisor/audiencia incorrectos, vencimiento, nonce, state ajeno o repetido, vinculación con contraseña, segundo factor administrativo y conservación de usuarios antiguos. Las firmas de prueba se validan con la biblioteca oficial y certificados locales aislados.
+- Compilación y comprobación de tipos correctas.
+- Prueba de navegador a 1280 × 800 y 360 × 800: botón en ambos formularios, ingreso manual conservado, retorno a publicar, anuncio privado con su contacto y pantalla de seguridad apropiada para Google. Proveedor OAuth simulado; no corresponde a una autenticación con una cuenta real de Google.
+- Evidencias locales: `tmp/google-pruebas-final.log`, `tmp/google-browser-check.json`, `tmp/google-login-1280.png`, `tmp/google-login-360.png`.
+
+**Falta** crear/configurar el cliente OAuth real, completar una entrada con la cuenta del propietario y repetir el ingreso con otra cuenta autorizada por la configuración de Google. La implementación puede revisarse en la rama `feat/google-login`; el despliegue debe hacerse después de completar esa configuración y la prueba real. La preparación del código no acredita que Google esté activado en producción.
+
+Referencias: [flujo de servidor web de Google](https://developers.google.com/identity/protocols/oauth2/web-server), [validación del ID token en el backend](https://developers.google.com/identity/sign-in/web/backend-auth), [público externo y cuentas institucionales](https://support.google.com/cloud/answer/15549945).

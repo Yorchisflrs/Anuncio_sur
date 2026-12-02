@@ -1,4 +1,4 @@
-export interface User { id: number; nombre: string; correo: string; celular: string; fechaRegistro: string; demo: boolean; rol: 'usuario' | 'admin'; celularVerificado: boolean; puedeImportar?: boolean }
+export interface User { id: number; nombre: string; correo: string; celular: string; passwordLocal?: boolean; fechaRegistro: string; demo: boolean; rol: 'usuario' | 'admin'; celularVerificado: boolean; puedeImportar?: boolean }
 export interface VerificationStatus { canal?: string; verificado: boolean; fechaVerificacion: string | null; metodo: string; solicitado: string | null; codigoVigente: boolean; expira: string | null; intentosRestantes: number }
 export interface AdminVerification { usuarioId: number; nombre: string; celular: string; fechaRegistro: string; solicitado: string | null; codigoEnviado: string | null; codigoVigente: boolean; expira: string | null }
 export interface Category { id: number; nombre: string; subcategorias: string[]; total: number }
