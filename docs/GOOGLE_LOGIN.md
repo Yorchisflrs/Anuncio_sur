@@ -8,7 +8,9 @@ Implementación: 2 de diciembre de 2026. Rama: `feat/google-login`.
 
 Una cuenta nueva obtiene el nombre y el correo verificado. El teléfono se solicita en el anuncio, donde sigue siendo necesario para recibir contactos; no se inventa un celular ni una contraseña. Si el correo ya pertenece a una cuenta manual, se pide su contraseña de AvisoSur una sola vez para vincular Google. Los accesos siguientes pueden hacerse con Google. Los administradores conservan sus permisos y su segundo factor cuando está habilitado.
 
-## Activación pendiente en Google Cloud
+## Configuración de Google Cloud
+
+El cliente web real de AvisoSur quedó configurado en el entorno local el 2 de diciembre de 2026. Se comprobó la navegación al proveedor real de Google y el propietario confirmó el regreso a `/publicar`; MySQL registra una identidad de Google y su sesión activa. Las credenciales están exclusivamente en `.env` y no se versionan.
 
 La cuenta propietaria debe crear un cliente OAuth de tipo **Aplicación web** en [Google Auth Platform](https://console.cloud.google.com/auth/clients). Nombre sugerido del proyecto y la aplicación: AvisoSur. Público: externo. Los permisos de este acceso se limitan a `openid`, `email` y `profile`.
 
@@ -51,8 +53,10 @@ En Railway se usan `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` como variables pr
 - Se verifican firma falsa, emisor/audiencia incorrectos, vencimiento, nonce, state ajeno o repetido, vinculación con contraseña, segundo factor administrativo y conservación de usuarios antiguos. Las firmas de prueba se validan con la biblioteca oficial y certificados locales aislados.
 - Compilación y comprobación de tipos correctas.
 - Prueba de navegador a 1280 × 800 y 360 × 800: botón en ambos formularios, ingreso manual conservado, retorno a publicar, anuncio privado con su contacto y pantalla de seguridad apropiada para Google. Proveedor OAuth simulado; no corresponde a una autenticación con una cuenta real de Google.
+- Comprobación adicional contra el proveedor real: botón habilitado a 1280 × 800 y 360 × 800, sin desbordamiento horizontal ni errores de JavaScript, y pantalla oficial de acceso de Google para AvisoSur. Retorno OAuth local confirmado por el propietario y por la identidad y sesión guardadas en MySQL. El total de usuarios pasó de 6 a 7; se conservan 52 anuncios y 54 fotos.
 - Evidencias locales: `tmp/google-pruebas-final.log`, `tmp/google-browser-check.json`, `tmp/google-login-1280.png`, `tmp/google-login-360.png`.
+- Evidencia del proveedor real: `tmp/google-live-check.json`, `tmp/google-provider-real.png`, `tmp/google-login-local-1280.png` y `tmp/google-login-local-360.png`. La comprobación automática del proveedor no introduce contraseñas ni completa la autenticación: el ingreso real fue realizado por el propietario.
 
-**Falta** crear/configurar el cliente OAuth real, completar una entrada con la cuenta del propietario y repetir el ingreso con otra cuenta autorizada por la configuración de Google. La implementación puede revisarse en la rama `feat/google-login`; el despliegue debe hacerse después de completar esa configuración y la prueba real. La preparación del código no acredita que Google esté activado en producción.
+La implementación se revisa en la rama `feat/google-login`. Para el despliegue, configurar las tres variables de Google exclusivamente en Railway y comprobar el retorno HTTPS con una cuenta real. El ingreso local confirmado no sustituye la comprobación posterior en producción. Conviene repetir además el ingreso con una segunda cuenta externa.
 
 Referencias: [flujo de servidor web de Google](https://developers.google.com/identity/protocols/oauth2/web-server), [validación del ID token en el backend](https://developers.google.com/identity/sign-in/web/backend-auth), [público externo y cuentas institucionales](https://support.google.com/cloud/answer/15549945).

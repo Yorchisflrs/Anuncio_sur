@@ -11,6 +11,8 @@ backend/uploads/
 *.tsbuildinfo
 tmp/
 backups/
+# Credenciales OAuth descargadas de Google Cloud.
+**/client_secret*.json
 # Datos de pago personales: el QR se sube desde el panel de administración, nunca al repositorio.
 QR_Yape*
 *qr*yape*
