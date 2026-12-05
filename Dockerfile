@@ -26,6 +26,7 @@ COPY --from=build /app/frontend/package.json ./frontend/package.json
 COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/package.json
 COPY backend/src ./backend/src
+COPY backend/importar-tablones.mjs ./backend/importar-tablones.mjs
 COPY scripts ./scripts
 COPY database ./database
 RUN mkdir -p /data/uploads/.privado
