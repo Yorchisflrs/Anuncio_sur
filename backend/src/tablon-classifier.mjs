@@ -48,7 +48,8 @@ export function classifyPoster(text, categories=[]) {
   else if(hiring && jobGroups.some(([,re])=>re.test(n))) {category='Empleos';subcategory=jobGroups.find(([,re])=>re.test(n))?.[0]||'Otros empleos';}
   else if(/alquil|anticresis|terreno|departamento|habitacion|cuarto|lote|casa|local comercial|stand|traspas|cocher|canchon|predio|propiedad/.test(n)) {
     category='Inmuebles';
-    subcategory=/anticresis/.test(n)?'Anticresis':/traspas/.test(n)?'Traspasos':/terreno|lote|predio/.test(n)?'Terrenos':/departamento/.test(n)?'Departamentos':/habitacion|cuarto/.test(n)?'Habitaciones':/local|oficina|stand|canchon|cochera/.test(n)?'Locales comerciales':'Casas';
+    const roomOffer=/\balquil[oa]\s+(?:un[ao]?\s+|dos\s+|0?2\s+)?(?:habitaci|cuarto|monoambiente)/.test(n);
+    subcategory=/anticresis/.test(n)?'Anticresis':/traspas/.test(n)?'Traspasos':roomOffer?'Habitaciones':/departamento/.test(n)?'Departamentos':/terreno|lote|predio/.test(n)?'Terrenos':/habitacion|cuarto|monoambiente/.test(n)?'Habitaciones':/local|oficina|stand|canchon|cochera/.test(n)?'Locales comerciales':'Casas';
   } else if(hiring){category='Empleos';subcategory='Otros empleos';}
   else if(/batidora|andamio|maquinaria|herramienta/.test(n)){category='Maquinaria y herramientas';subcategory=/batidora|horno/.test(n)?'Cocina industrial':'Construcción';}
   else if(/realiza|ofrec|servicio|maestro|gasfiter|soldador|reparacion|clases|instalacion/.test(n)){

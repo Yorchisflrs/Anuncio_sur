@@ -21,6 +21,9 @@ test('Clasifica por intención y conserva contactos sin adivinar dígitos',()=>{
   assert.equal(classifyPoster('Necesito ayudante de cocina',[]).categoriaSugerida,'Empleos');
   assert.equal(classifyPoster('Maestro albañil realiza encofrado y tarrajeo',[]).categoriaSugerida,'Servicios');
   assert.equal(classifyPoster('Alquilo cuarto para estudiante',[]).subcategoria,'Habitaciones');
+  assert.equal(classifyPoster('Alquilo habitaciones para estudiantes en Jr. Los Incas, manzana B, lote 34',[]).subcategoria,'Habitaciones');
+  assert.equal(classifyPoster('Alquiler de departamento de dos habitaciones',[]).subcategoria,'Departamentos');
+  assert.equal(classifyPoster('Vendo lote con casa interior',[]).subcategoria,'Terrenos');
   assert.equal(classifyPoster('Se traspasa stand de alquiler de vestidos',[]).subcategoria,'Traspasos');
   assert.equal(classifyPoster('Restaurante en Puno, Jr. Arequipa 644',[]).zona,'Puno');
   assert.equal(classifyPoster('Alquilo cuarto en Jr. Lima 106',[]).zona,'');
