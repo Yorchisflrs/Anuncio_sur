@@ -31,7 +31,7 @@ export function posterPhones(text) {
 function amount(text) {
   const match=String(text).match(/(?:S\s*\/\.?|sueldo\s*:|pago\s*:|precio\s*:|remuneraci[oó]n\s*:)\s*(\d[\d., ]*)/i) || String(text).match(/(\d[\d., ]*)\s+soles\b/i);
   if(!match || /d[oó]lares|\bUSD\b|US\$/i.test(text))return '';
-  let value=match[1].trim().replace(/ /g,'');
+  let value=match[1].trim().replace(/ /g,'').replace(/[.,]+$/,'');
   if(/,\d{2}$/.test(value))value=value.replace(/\./g,'').replace(',','.');
   else {value=value.replace(/,/g,'');if(/^\d{1,3}(?:\.\d{3})+$/.test(value))value=value.replace(/\./g,'');}
   return /^\d+(?:\.\d{1,2})?$/.test(value)&&Number(value)>0&&Number(value)<=99999999.99?value:'';
@@ -69,7 +69,7 @@ export function classifyPoster(text, categories=[]) {
   const cityText=n.replace(/\b(?:jr|jiron|av|avenida|calle|pasaje)\.?\s+(?:lima|arequipa|moquegua|juliaca|puno)\b/g,'');
   const city=/\blima\b/.test(cityText)?'Lima':/arequipa/.test(cityText)?'Arequipa':/moquegua/.test(cityText)?'Moquegua':/desaguadero/.test(cityText)?'Desaguadero':/juliaca/.test(cityText)?'Juliaca':/\bpuno\b/.test(cityText)?'Puno':'';
   const moneyLine=lines.find(s=>/S\s*\/.?\s*\d|sueldo|remuneraci[oó]n|precio\s*:|d[oó]lares|\bUSD\b|US\$|\d\s+soles/i.test(s));
-  const priceText=moneyLine && moneyLine.length <= 100 ? moneyLine : (price ? 'S/ '+price : '');
+  const priceText=moneyLine && moneyLine.length <= 100 && !posterPhones(moneyLine).length ? moneyLine : (price ? 'S/ '+price : '');
   const landmark=[['UNA Puno',/una puno|universidad nacional del altiplano/],['Mercado Central',/mercado central/],['Unión y Dignidad',/union y dignidad|union dignidad/],['Laikakota',/laikakota|laicacota|laykakota/],['Estadio Enrique Torres Belón',/torres belon/],['Plaza de Armas',/plaza de armas/],['Parque Pino',/parque pino/]].find(([,re])=>re.test(n))?.[0]||'';
   const cat=categories.find(c=>normalized(c.nombre)===normalized(category));
   const missing=[];if(!phones.length)missing.push('Contacto no legible o ausente');if(!category)missing.push('Categoría por revisar');

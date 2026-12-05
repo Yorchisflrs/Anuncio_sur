@@ -33,7 +33,10 @@ export async function importBoards(db,config,manifest,base,actor,{publish=false,
     const id='hoja-'+createHash('sha256').update(source.id+'|'+item.key).digest('hex').slice(0,40);
     draftIds.set(item.key,id);
     const data=classifyPoster(item.text,categories);
-    if(Object.hasOwn(item,'price'))data.precio=item.price;
+    if(Object.hasOwn(item,'price')){
+      data.precio=item.price;
+      if(!Object.hasOwn(item,'priceText'))data.precioTexto=item.price?'S/ '+item.price:'';
+    }
     if(Object.hasOwn(item,'priceText'))data.precioTexto=item.priceText;
     if(item.categoria){const c=categories.find(c=>c.nombre===item.categoria);data.categoriaId=String(c?.id||'');data.categoriaSugerida=item.categoria;data.subcategoria=item.subcategoria||'';}
     if(item.contacto!==undefined)data.contacto=item.contacto;

@@ -28,6 +28,7 @@ test('Clasifica por intención y conserva contactos sin adivinar dígitos',()=>{
   assert.equal(classifyPoster('Restaurante en Puno, Jr. Arequipa 644',[]).zona,'Puno');
   assert.equal(classifyPoster('Alquilo cuarto en Jr. Lima 106',[]).zona,'');
   assert.equal(classifyPoster('Necesito niñera para ciudad de Arequipa',[]).zona,'Arequipa');
+  assert.equal(classifyPoster('Necesito ayudante. Sueldo: S/ 1300. Cel. 900000003',[]).precioTexto,'S/ 1300');
   assert.deepEqual(posterPhones('Cel. +51 900 000 003 y 900000004; dato incompleto 9000000'),['900000003','900000004']);
 });
 test('Solo admin publica, exige revisión y conserva el precio desconocido sin fingir cobro',async t=>{
