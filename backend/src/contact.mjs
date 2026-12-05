@@ -34,7 +34,8 @@ export function registerContactRoutes(app, db, config) {
     if (!isPublicRow(row)) throw new ApiError(404, 'Este anuncio no está disponible.');
     if (Number(row.es_demo)) throw new ApiError(404, 'Este anuncio es referencial y no tiene un vendedor disponible.');
     const seller = await db.get('SELECT celular FROM usuarios WHERE id = ?', row.usuario_id);
-    const celular = row.contacto || seller.celular;
+    const celular = row.contacto || (row.fuente === 'tablon_fisico' ? '' : seller.celular);
+    if (!celular) throw new ApiError(404, 'Consulta la forma de contacto en el aviso original.');
     if (req.user?.id !== row.usuario_id) {
       salt ||= await visitorSalt(db);
       const visitante = createHash('sha256').update(salt + (req.user ? 'usuario:' + req.user.id : 'ip:' + req.ip)).digest('hex');

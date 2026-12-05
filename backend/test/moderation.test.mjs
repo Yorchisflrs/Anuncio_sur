@@ -27,7 +27,7 @@ describe('Moderación, pagos manuales y planes', () => {
     const catalog = await fresh.request('/anuncios');
     assert.equal(catalog.response.status, 200); assert.equal(catalog.body.total, 0);
     const categories = await fresh.request('/categorias');
-    assert.equal(categories.body.length, 5); assert(categories.body.every(item => item.total === 0));
+    assert.equal(categories.body.length, 9); assert(categories.body.some(c => c.nombre === 'Maquinaria y herramientas')); assert(categories.body.every(item => item.total === 0));
     const publication = await fresh.request('/publicacion');
     assert.equal(publication.response.status, 200);
     const week = publication.body.planes.find(item => item.id === 1);

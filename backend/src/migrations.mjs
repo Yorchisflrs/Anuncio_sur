@@ -1,5 +1,6 @@
 // Additive, repeatable upgrades. Legacy advertisements are deliberately left pending.
 const sqliteColumns = {
+    fuente: "VARCHAR(30) NOT NULL DEFAULT 'propietario'", precio_indicado: 'INTEGER NOT NULL DEFAULT 1', precio_texto: "VARCHAR(120) NOT NULL DEFAULT ''", imagen_ilustrativa: 'INTEGER NOT NULL DEFAULT 0', publicacion_cortesia: 'INTEGER NOT NULL DEFAULT 0',
   moderacion: "TEXT NOT NULL DEFAULT 'pendiente' CHECK(moderacion IN ('pendiente','aprobado','rechazado'))",
   estado_pago: "TEXT NOT NULL DEFAULT 'pendiente' CHECK(estado_pago IN ('pendiente','en_revision','confirmado','rechazado'))",
   plan_id: 'INTEGER REFERENCES planes_publicacion(id)', dias_vigencia: 'INTEGER NOT NULL DEFAULT 7', dias_promocion: 'INTEGER NOT NULL DEFAULT 0',
@@ -97,6 +98,7 @@ export async function migrateMysql(pool) {
   const [adColumns] = await pool.query('SHOW COLUMNS FROM anuncios');
   const names = new Set(adColumns.map(row => row.Field));
   const mysqlColumns = {
+    fuente: "VARCHAR(30) NOT NULL DEFAULT 'propietario'", precio_indicado: 'INTEGER NOT NULL DEFAULT 1', precio_texto: "VARCHAR(120) NOT NULL DEFAULT ''", imagen_ilustrativa: 'INTEGER NOT NULL DEFAULT 0', publicacion_cortesia: 'INTEGER NOT NULL DEFAULT 0',
     moderacion: "VARCHAR(20) NOT NULL DEFAULT 'pendiente'", estado_pago: "VARCHAR(20) NOT NULL DEFAULT 'pendiente'",
     plan_id: 'INT UNSIGNED NOT NULL DEFAULT 1', dias_vigencia: 'INT UNSIGNED NOT NULL DEFAULT 7',dias_promocion:'INT UNSIGNED NOT NULL DEFAULT 0',
     monto_publicacion_centimos:'INT UNSIGNED NOT NULL DEFAULT 500',destacado:'TINYINT(1) NOT NULL DEFAULT 0',

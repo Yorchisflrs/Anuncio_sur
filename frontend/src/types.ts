@@ -3,7 +3,7 @@ export interface VerificationStatus { canal?: string; verificado: boolean; fecha
 export interface AdminVerification { usuarioId: number; nombre: string; celular: string; fechaRegistro: string; solicitado: string | null; codigoEnviado: string | null; codigoVigente: boolean; expira: string | null }
 export interface Category { id: number; nombre: string; subcategorias: string[]; total: number }
 export interface Listing {
-  fuente?: string; id: number; usuarioId: number; titulo: string; descripcion: string; precio: number; zona: string;
+  fuente?: string; id: number; usuarioId: number; titulo: string; descripcion: string; precio: number | null; precioTexto?: string; imagenIlustrativa?: boolean; publicacionCortesia?: boolean; tieneContacto?: boolean; zona: string;
   categoriaId: number; categoria: string; subcategoria: string; tipoOperacion: 'venta' | 'alquiler'; estado: 'activo' | 'dado_de_baja';
   fechaPublicacion: string; imagen: string; demo: boolean;
   moderacion: 'pendiente' | 'aprobado' | 'rechazado';
@@ -26,4 +26,4 @@ export interface AdminResumen { anuncios: number; usuarios: number; pendientes: 
 export interface ReportItem { id: number; motivo: string; motivoTexto: string; detalle: string; fecha: string; reportante: { id: number; nombre: string; verificado: boolean } }
 export interface ReportGroup { anuncio: ListingDetail; reportes: ReportItem[]; reportantesVerificados: number }
 export interface CatalogResult { anuncios: Listing[]; total: number; page: number; totalPages: number }
-export const ZONES = ['Puno', 'Juliaca', 'Otras localidades del sur del Perú'];
+export const ZONES = ['Puno', 'Juliaca', 'Otras localidades del sur del Perú', 'Lima', 'Arequipa', 'Moquegua', 'Desaguadero', 'Ubicación por confirmar'];

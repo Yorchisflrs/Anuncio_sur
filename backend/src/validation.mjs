@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 
-export const ZONES = ['Puno', 'Juliaca', 'Otras localidades del sur del Perú'];
+export const ZONES = ['Puno', 'Juliaca', 'Otras localidades del sur del Perú', 'Lima', 'Arequipa', 'Moquegua', 'Desaguadero', 'Ubicación por confirmar'];
 export const OPERATIONS = ['venta', 'alquiler'];
 
 export class ApiError extends Error {

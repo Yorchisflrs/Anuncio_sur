@@ -19,18 +19,9 @@ const rules = [
   ['Electrodomésticos', /refrigerador|lavadora|televisor|cocina|licuadora|microondas/],
   ['Servicios', /reparacion|clases|gasfiter|electricista|servicio/],
 ];
-export function classifyText(text, categories) {
-  const n = normalize(text), category = rules.find(([, re]) => re.test(n))?.[0];
-  const phone = text.match(/(?:\+?51[ .-]*)?(9(?:[ .-]*\d){8})(?!\d)/)?.[1]?.replace(/\D/g, '') || '';
-  const rawPrice = (text.match(/(?:S\s*\/\.?|sueldo\s*:|precio\s*:|remuneraci[oó]n\s*:)\s*(\d[\d., ]*)/i)?.[1] || text.match(/(\d[\d., ]*)\s+soles\b/i)?.[1] || '').trim().replace(/ /g, '');
-  let price = rawPrice;
-  if (/,\d{2}$/.test(price)) price = price.replace(/\./g, '').replace(',', '.');
-  else { price = price.replace(/,/g, ''); if (/^\d{1,3}(?:\.\d{3})+$/.test(price)) price = price.replace(/\./g, ''); }
-  if (!/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 || Number(price) > 99999999.99) price = '';
-  const aliases = { 'UNA Puno': ['una puno', 'universidad nacional del altiplano'], 'Unión y Dignidad': ['union y dignidad', 'union dignidad'], 'Laikakota': ['laikakota', 'laicacota'] };
-  const landmark = LANDMARKS.find(p => (aliases[p] || [normalize(p)]).some(value => n.includes(value))) || '';
-  return { titulo: text.split('\n').find(l => l.trim().length > 4)?.trim().slice(0, 100) || '', descripcion: text.trim().slice(0, 3000), categoriaId: String(categories.find(c => c.nombre === category)?.id || ''), subcategoria: '', precio: price, zona: /juliaca/i.test(text) ? 'Juliaca' : /\bpuno\b/i.test(text) ? 'Puno' : '', contacto: phone, direccion: '', referencia: landmark, tipoOperacion: /alquil/i.test(text) ? 'alquiler' : 'venta', planId: '1', categoriaSugerida: category || 'Sin clasificar' };
-}
+export { classifyPoster as classifyText } from './tablon-classifier.mjs';
+import { classifyPoster as classifyText } from './tablon-classifier.mjs';
+
 let ocrBusy = false;
 export async function recognizePhoto(buffer, rectangles = []) {
   if (ocrBusy) throw new ApiError(429, 'Ya se está leyendo otra foto. Espera y vuelve a intentarlo.');
@@ -48,7 +39,7 @@ export async function recognizePhoto(buffer, rectangles = []) {
         if (rect) results.push({ text: data.text, confidence: data.confidence, rect });
         else {
           const blocks = (data.blocks || []).filter(b => b.text?.trim().length > 12);
-          if (blocks.length > 1) for (const b of blocks.slice(0, 24)) results.push({ text: b.text, confidence: b.confidence, rect: { left: b.bbox.x0, top: b.bbox.y0, width: b.bbox.x1 - b.bbox.x0, height: b.bbox.y1 - b.bbox.y0 } });
+          if (blocks.length > 1) for (const b of blocks.slice(0, 250)) results.push({ text: b.text, confidence: b.confidence, rect: { left: b.bbox.x0, top: b.bbox.y0, width: b.bbox.x1 - b.bbox.x0, height: b.bbox.y1 - b.bbox.y0 } });
           else results.push({ text: data.text, confidence: data.confidence, rect: null });
         }
       }
@@ -59,7 +50,7 @@ export async function recognizePhoto(buffer, rectangles = []) {
 export function registerPhotoImport(app, db, auth, config) {
   const folder = path.join(config.privateUploadDir || path.join(config.uploadDir, '.privado'), 'importaciones');
   const permission = (req, _res, next) => { if (req.user?.rol !== 'admin' && !Number(req.user?.puede_importar)) return next(new ApiError(403, 'Necesitas permiso para importar avisos desde fotos.')); next(); };
-  const limit = rateLimit({ windowMs: 10 * 60000, limit: 8, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Espera antes de analizar otra fotografía.' } });
+  const limit = rateLimit({ windowMs: 10 * 60000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Espera antes de analizar otra fotografía.' } });
   app.get('/api/importaciones', auth.requireUser, permission, async (req, res) => {
     const rows = await db.all(`SELECT b.*, i.origen FROM borradores_foto b JOIN importaciones i ON i.id = b.importacion_id ${req.user.rol === 'admin' ? '' : 'WHERE i.usuario_id = ?'} ORDER BY b.creado DESC LIMIT 100`, ...(req.user.rol === 'admin' ? [] : [req.user.id]));
     res.json(rows.map(r => ({ id: r.id, importacionId: r.importacion_id, datos: JSON.parse(r.datos), recorte: JSON.parse(r.recorte), anuncioId: r.anuncio_id, origen: r.origen })));
@@ -90,7 +81,7 @@ export function registerPhotoImport(app, db, auth, config) {
     try { image = await sharp(req.file.buffer, { limitInputPixels: 50000000 }).rotate().resize({ width: 3200, height: 3200, fit: 'inside', withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true }); }
     catch { throw new ApiError(422, 'No pudimos leer esa imagen. Prueba con una foto JPG o PNG.'); }
     const recognized = await (config.recognizePhoto || recognizePhoto)(image.data);
-    const usable = recognized.filter(r => r.text?.trim().length >= 5).slice(0, 24);
+    const usable = recognized.filter(r => r.text?.trim().length >= 5).slice(0, 250);
     if (!usable.length) throw new ApiError(422, 'No se encontró texto legible. Acércate al aviso, evita reflejos o toma una foto por hoja.');
     const id = randomUUID(), foto = id + '.png', now = new Date().toISOString();
     await fs.mkdir(folder, { recursive: true });
@@ -125,7 +116,7 @@ export function registerPhotoImport(app, db, auth, config) {
     if (!row) throw new ApiError(404, 'Borrador inexistente.');
     await owned(row.importacion_id, req.user);
     if (row.anuncio_id) throw new ApiError(409, 'Este borrador ya se envió a revisión.');
-    const data = Object.fromEntries(['titulo', 'descripcion', 'categoriaId', 'subcategoria', 'precio', 'zona', 'direccion', 'referencia', 'contacto', 'tipoOperacion', 'planId'].map(k => [k, String(req.body?.[k] || '').slice(0, k === 'descripcion' ? 3000 : 300)]));
+    const data = Object.fromEntries(['titulo', 'descripcion', 'categoriaId', 'subcategoria', 'precio', 'zona', 'direccion', 'referencia', 'contacto', 'tipoOperacion', 'planId', 'precioTexto'].map(k => [k, String(req.body?.[k] || '').slice(0, k === 'descripcion' ? 3000 : 300)]));
     await db.run('UPDATE borradores_foto SET datos = ? WHERE id = ?', JSON.stringify(data), row.id);
     res.json({ message: 'Borrador guardado.' });
   });

@@ -45,6 +45,7 @@ import { registerPhotoImport } from './photo-import.mjs';
 import { registerLocalBoard } from './local-board.mjs';
 import { registerPhoneProvider } from './phone-provider.mjs';
 import { registerGoogleAuth } from './google-auth.mjs';
+import { registerBoardAdmin } from './tablon-admin.mjs';
 
 export async function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
@@ -136,6 +137,7 @@ export async function createApp(overrides = {}) {
   registerAccountSecurity(app, db, auth, config, googleAuth);
   const payments = registerPayments(app, db, auth, config);
   registerPhotoImport(app, db, auth, config);
+  registerBoardAdmin(app, db, auth, config);
   registerLocalBoard(app, db, config);
   registerPhoneProvider(app, db, auth, config);
   app.patch('/api/perfil', auth.requireUser, async (req, res) => {
