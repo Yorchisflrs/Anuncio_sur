@@ -48,6 +48,7 @@ import { registerGoogleAuth } from './google-auth.mjs';
 import { registerBoardAdmin } from './tablon-admin.mjs';
 import { registerPublicationControl } from './publication-control.mjs';
 import { recordPublicationEvent } from './publication-history.mjs';
+import { installAdminDemo } from './admin-demo.mjs';
 
 export async function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
@@ -72,6 +73,7 @@ export async function createApp(overrides = {}) {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin') && !config.allowedOrigins.includes(req.get('origin'))) return next(new ApiError(403, 'La solicitud debe realizarse desde AvisoSur.'));
     next();
   });
+  const adminDemo = installAdminDemo(app, config, createApp);
   app.use('/api', auth.loadUser);
   const privatePath = path.resolve(config.privateUploadDir || path.join(config.uploadDir, '.privado'));
   const privateRelative = path.relative(path.resolve(config.uploadDir), privatePath);
@@ -233,5 +235,6 @@ export async function createApp(overrides = {}) {
     if (status >= 500) console.error('[AvisoSur] Error del servidor:', error.message);
     res.status(status).json({ message: status >= 500 && !(error instanceof ApiError) ? 'Ocurrió un problema. Inténtalo de nuevo.' : error.message, fields: error.fields || {} });
   });
+  if(config.adminDemoEnabled){const closeDatabase=db.close.bind(db);db.close=async()=>{await adminDemo.close();return closeDatabase();};}
   return { app, db, config, payments };
 }

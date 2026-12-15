@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Menu, X, UserRound, ShieldCheck, Handshake, Plus, LogIn, House, Compass, LayoutGrid } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Logo';
+import { AdminDemoNotice } from './AdminDemoNotice';
 import { Loading } from './States';
 import '../site-landscape.css';
 import '../premium.css';
@@ -57,6 +58,7 @@ export function Layout() {
       </nav>}
     </header>
     {error && <div className="connection-banner" role="alert">{error}</div>}
+    {user?.demoAdmin && <AdminDemoNotice/>}
     <main id="contenido"><Suspense fallback={<Loading page/>}><Outlet/></Suspense></main>
     <footer className="site-footer">
       <div className="container footer-lead"><h2>Las oportunidades del sur.<br/><span>Ahora más cerca de ti.</span></h2><Link to="/anuncios" className="footer-explore">Explorar anuncios <ArrowUpRight size={27}/></Link></div>

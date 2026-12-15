@@ -8,7 +8,7 @@ export async function recordPublicationEvent(db, id, event, options = {}) {
   if (!ad) return false;
   const date = options.fecha || new Date().toISOString();
   const key = keyHash(options.clave || `${event}:${id}:${date}`);
-  const type = Number(ad.es_demo) && options.tipo === 'real' ? 'referencial' : options.tipo || 'sistema';
+  const type = db.adminDemoMode && options.tipo === 'real' ? 'simulado' : Number(ad.es_demo) && options.tipo === 'real' ? 'referencial' : options.tipo || 'sistema';
   const result = await db.run(`${ignore(db)} INTO historial_publicaciones
     (id,anuncio_id,actor_id,evento,tipo,monto_centimos,referencia,metodo,fecha,creado,fecha_aprobacion,fecha_vencimiento,dias,clave,detalle,recuperado)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

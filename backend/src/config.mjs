@@ -51,4 +51,6 @@ export const defaultConfig = {
   secureCookie: process.env.COOKIE_SECURE === 'true' || production,
   trustProxy: Number(trustProxy),
   demoPassword: process.env.DEMO_PASSWORD || '',
+  adminDemoEnabled: process.env.ADMIN_DEMO_ENABLED === 'true',
+  adminDemoPassword: process.env.ADMIN_DEMO_PASSWORD || '',
 };
