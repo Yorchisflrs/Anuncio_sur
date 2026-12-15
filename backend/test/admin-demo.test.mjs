@@ -7,7 +7,7 @@ const PASSWORD='SandboxAislado2026!';
 const settings={adminDemoEnabled:true,adminDemoPassword:PASSWORD};
 const cookies=response=>response.headers.getSetCookie().filter(s=>/^(avisosur_session|avisosur_admin_demo)=/.test(s)).map(s=>s.split(';')[0]).join('; ');
 const get=cookie=>({headers:{Cookie:cookie}});
-async function login(app,password=PASSWORD){const r=await app.request('/auth/login',jsonRequest({identificador:'demo',password}));return {...r,cookie:cookies(r.response)};}
+async function login(app,password=PASSWORD,cookie=''){const r=await app.request('/auth/login',jsonRequest({identificador:'demo',password},cookie));return {...r,cookie:cookies(r.response)};}
 
 test('Demo desactivada no crea un administrador ni acepta la contraseña compartida',async t=>{
  const app=await isolatedApp(t,{...settings,adminDemoEnabled:false});
@@ -16,9 +16,10 @@ test('Demo desactivada no crea un administrador ni acepta la contraseña compart
 
 test('Demo autentica por contraseña y conserva las cuentas y anuncios de la base principal',async t=>{
  const app=await isolatedApp(t,settings);
+ const normal=await app.admin();
  const before=await app.db.all('SELECT id,correo,password_hash,rol FROM usuarios');const ads=await app.db.all('SELECT * FROM anuncios ORDER BY id');
  const bad=await login(app,'Incorrecta');assert.equal(bad.response.status,401);assert.equal(bad.cookie,'');
- const result=await login(app);assert.equal(result.response.status,200,JSON.stringify(result.body));assert.equal(result.body.usuario.rol,'admin');assert.equal(result.body.usuario.demoAdmin,true);
+ const result=await login(app,PASSWORD,normal.cookie);assert.equal(result.response.status,200,JSON.stringify(result.body));assert.equal(result.body.usuario.rol,'admin');assert.equal(result.body.usuario.demoAdmin,true);
  assert.match(result.cookie,/avisosur_admin_demo=[a-f0-9]{48}/);assert.match(result.response.headers.getSetCookie().join('\n'),/HttpOnly; SameSite=Strict/);
  const me=await app.request('/auth/me',get(result.cookie));assert.equal(me.body.usuario.demoAdmin,true);
  const summary=await app.request('/admin/control-publicaciones',get(result.cookie));assert.equal(summary.response.status,200);assert.equal(summary.body.total,12);assert.equal(summary.body.resumen.visibles,5);assert.equal(summary.body.resumen.importeReal,0);assert(summary.body.resumen.simulaciones>0);

@@ -39,7 +39,7 @@ export function AuthPage({ mode }: { mode: 'register' | 'login' }) {
   const destination = params.get('next') || '';
   const nextPath = ['/publicar', '/perfil', '/admin'].includes(destination) || /^\/mis-anuncios\/\d+\/pago$/.test(destination) || /^\/anuncios\/\d+$/.test(destination) ? destination : register ? '/publicar' : '/perfil';
   const nextQuery = nextPath !== '/perfil' ? '?next=' + encodeURIComponent(nextPath) : '';
-  if (auth.user) return <Navigate to={auth.user.demoAdmin ? '/admin' : nextPath} replace/>;
+  if (auth.user && (auth.user.demoAdmin || params.get('demo')!=='1')) return <Navigate to={auth.user.demoAdmin ? '/admin' : nextPath} replace/>;
   function change(name: string, value: string) { setData(previous => ({ ...previous, [name]: value })); setFields(previous => ({ ...previous, [name]: '' })); }
   async function submit(event: FormEvent) {
     event.preventDefault(); setMessage('');
