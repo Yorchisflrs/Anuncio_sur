@@ -2,7 +2,9 @@ export interface User { id: number; nombre: string; correo: string; celular: str
 export interface VerificationStatus { canal?: string; verificado: boolean; fechaVerificacion: string | null; metodo: string; solicitado: string | null; codigoVigente: boolean; expira: string | null; intentosRestantes: number }
 export interface AdminVerification { usuarioId: number; nombre: string; celular: string; fechaRegistro: string; solicitado: string | null; codigoEnviado: string | null; codigoVigente: boolean; expira: string | null }
 export interface Category { id: number; nombre: string; subcategorias: string[]; total: number }
+export interface PublicationValidity { estado: 'sin_iniciar'|'vigente'|'por_vencer'|'vencido'|'retirado'|'rechazado'; diasRestantes: number|null; horasRestantes: number|null; diasTranscurridos: number; totalDias: number; porcentaje: number; inicio: string|null; vencimiento: string|null; consultadoEn: string }
 export interface Listing {
+  vigencia?: PublicationValidity;
   fuente?: string; id: number; usuarioId: number; titulo: string; descripcion: string; precio: number | null; precioTexto?: string; imagenIlustrativa?: boolean; publicacionCortesia?: boolean; tieneContacto?: boolean; zona: string;
   categoriaId: number; categoria: string; subcategoria: string; tipoOperacion: 'venta' | 'alquiler'; estado: 'activo' | 'dado_de_baja';
   fechaPublicacion: string; imagen: string; demo: boolean;

@@ -1,4 +1,5 @@
 import { migrateTablones } from './tablon-schema.mjs';
+import { migratePublicationHistory } from './publication-history.mjs';
 // Migraciones aditivas: las tarifas, cuentas y avisos existentes conservan sus valores.
 export async function migrateImprovements(db) {
   const mysql = db.kind === 'mysql';
@@ -36,5 +37,6 @@ export async function migrateImprovements(db) {
     if (!await db.get('SELECT id FROM categorias WHERE nombre = ?', nombre)) await db.run('INSERT INTO categorias (nombre, subcategorias, activa) VALUES (?, ?, 1)', nombre, JSON.stringify(sub));
   }
   await migrateTablones(db);
+  await migratePublicationHistory(db);
   await db.run('DELETE FROM cuenta_tokens WHERE expira <= ?', new Date().toISOString());
 }

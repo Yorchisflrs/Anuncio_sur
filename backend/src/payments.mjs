@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { ApiError } from './validation.mjs';
 import { audit } from './account-security.mjs';
 import { notifyListing } from './mail.mjs';
+import { recordPublicationEvent } from './publication-history.mjs';
 function publicHttpsOrigin(value) {
   try {
     const url = new URL(value);
@@ -158,11 +159,15 @@ export function registerPayments(app, db, auth, config) {
         if (ad.estado_pago !== 'confirmado') {
           await tx.run("UPDATE anuncios SET estado_pago = 'confirmado', fecha_confirmacion = ?, referencia_pago = ? WHERE id = ?", new Date().toISOString(), 'MP:' + paymentId, ad.id);
           await audit(tx, null, 'pago.confirmado', order.id);
+          await recordPublicationEvent(tx,ad.id,'pago_confirmado',{tipo:payment.live_mode?'real':'simulado',montoCentimos:order.monto_centimos,referencia:'MP:'+paymentId,
+            metodo:payment.live_mode?'Mercado Pago':'Mercado Pago · prueba',clave:'mp:'+paymentId+':approved',detalle:payment.live_mode?'Pago aprobado, consultado y validado con Mercado Pago.':'Pago del entorno de prueba de Mercado Pago. No se incorpora a los cobros reales.'});
           return ad.id;
         }
       } else if (['refunded', 'charged_back', 'cancelled'].includes(state) && ad.referencia_pago === 'MP:' + paymentId) {
         await tx.run("UPDATE anuncios SET estado_pago = 'en_revision', moderacion = 'pendiente', motivo_revision = ? WHERE id = ?", 'El pago fue devuelto o anulado. Administración debe revisarlo.', ad.id);
         await audit(tx, null, 'pago.revisar', order.id);
+        await recordPublicationEvent(tx,ad.id,'pago_revertido',{tipo:payment.live_mode?'real':'simulado',montoCentimos:-Number(order.monto_centimos),referencia:'MP:'+paymentId,
+          metodo:'Mercado Pago',clave:'mp:'+paymentId+':revertido',detalle:'Mercado Pago informó devolución, contracargo o anulación. El anuncio requiere revisión.'});
       }
       return null;
     });

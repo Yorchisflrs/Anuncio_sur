@@ -46,6 +46,8 @@ import { registerLocalBoard } from './local-board.mjs';
 import { registerPhoneProvider } from './phone-provider.mjs';
 import { registerGoogleAuth } from './google-auth.mjs';
 import { registerBoardAdmin } from './tablon-admin.mjs';
+import { registerPublicationControl } from './publication-control.mjs';
+import { recordPublicationEvent } from './publication-history.mjs';
 
 export async function createApp(overrides = {}) {
   const config = { ...defaultConfig, ...overrides };
@@ -138,6 +140,7 @@ export async function createApp(overrides = {}) {
   const payments = registerPayments(app, db, auth, config);
   registerPhotoImport(app, db, auth, config);
   registerBoardAdmin(app, db, auth, config);
+  registerPublicationControl(app, db, auth);
   registerLocalBoard(app, db, config);
   registerPhoneProvider(app, db, auth, config);
   app.patch('/api/perfil', auth.requireUser, async (req, res) => {
@@ -173,6 +176,7 @@ export async function createApp(overrides = {}) {
           const filename = kind === 'f' ? '/uploads/' + photos[photoIndex].filename : data.photoUrls[photoIndex];
           await tx.run('INSERT INTO fotos (anuncio_id, archivo, orden, fecha_subida) VALUES (?, ?, ?, ?)', id, filename, index, date);
         }
+        await recordPublicationEvent(tx,id,'solicitud',{actorId:req.user.id,fecha:date,detalle:'Anuncio enviado para revisión. Su vigencia comenzará cuando sea aprobado.'});
         return id;
       });
     } catch (error) {
@@ -184,10 +188,14 @@ export async function createApp(overrides = {}) {
   app.patch('/api/anuncios/:id/baja', auth.requireUser, async (req, res) => {
     const id=Number(req.params.id);
     if(!Number.isSafeInteger(id)||id<1)throw new ApiError(404,'No encontramos este anuncio.');
-    const row = await db.get('SELECT usuario_id FROM anuncios WHERE id = ?', id);
-    if (!row) throw new ApiError(404, 'No encontramos este anuncio.');
-    if (row.usuario_id !== req.user.id) throw new ApiError(403, 'Solo puedes dar de baja tus propios anuncios.');
-    await db.run("UPDATE anuncios SET estado = 'dado_de_baja' WHERE id = ?", id);
+    await db.transaction(async tx=>{
+      const row=await tx.get('SELECT * FROM anuncios WHERE id=?'+(tx.kind==='mysql'?' FOR UPDATE':''),id);
+      if(!row)throw new ApiError(404,'No encontramos este anuncio.');
+      if(row.usuario_id!==req.user.id)throw new ApiError(403,'Solo puedes dar de baja tus propios anuncios.');
+      if(row.estado==='dado_de_baja')return;
+      await tx.run("UPDATE anuncios SET estado='dado_de_baja' WHERE id=?",id);
+      await recordPublicationEvent(tx,id,'retirado',{actorId:req.user.id,clave:'retirado:'+id,detalle:'El propietario retiró el anuncio; se conserva su historial.'});
+    });
     res.json({ message: 'Anuncio dado de baja. El registro se conserva.' });
   });
   registerModerationRoutes(app,db,auth,config);

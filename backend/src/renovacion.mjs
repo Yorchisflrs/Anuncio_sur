@@ -2,6 +2,7 @@ import { ApiError } from './validation.mjs';
 import { getListing } from './listings.mjs';
 import { publicationPlan } from './moderation.mjs';
 import { requireAdvertiser } from './verification.mjs';
+import { recordPublicationEvent } from './publication-history.mjs';
 
 // Volver a publicar: un aviso vencido se copia en una solicitud nueva, con los mismos datos y fotos, que
 // pasa otra vez por pago y revisión. El aviso anterior no cambia y conserva su historial.
@@ -34,6 +35,8 @@ export function registerRenewRoutes(app, db, auth) {
       for (const photo of await tx.all('SELECT archivo, orden, fecha_subida FROM fotos WHERE anuncio_id = ? ORDER BY orden', id)) {
         await tx.run('INSERT INTO fotos (anuncio_id, archivo, orden, fecha_subida) VALUES (?, ?, ?, ?)', nuevo, photo.archivo, photo.orden, photo.fecha_subida);
       }
+      await recordPublicationEvent(tx,nuevo,'solicitud',{ad:{...ad,id:nuevo,fecha_aprobacion:null,fecha_vencimiento:null,dias_vigencia:plan.dias,dias_promocion:0},actorId:req.user.id,fecha:date,detalle:'Nueva solicitud para volver a publicar el anuncio #'+id+'. Debe completar pago y revisión.'});
+      await recordPublicationEvent(tx,id,'renovacion_solicitada',{ad,actorId:req.user.id,fecha:date,detalle:'Se creó la nueva solicitud #'+nuevo+'. Las fechas de este anuncio anterior se conservan.'});
       return nuevo;
     });
     res.status(201).json(await getListing(db, nuevoId, req.user));

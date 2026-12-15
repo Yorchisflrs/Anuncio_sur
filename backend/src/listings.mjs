@@ -1,4 +1,5 @@
 import { ApiError, parseFilters } from './validation.mjs';
+import { publicationValidity } from './publication-validity.mjs';
 
 export const listingSelect = `SELECT a.*, c.nombre AS categoria, c.activa AS categoria_activa,
   (SELECT archivo FROM fotos WHERE anuncio_id = a.id ORDER BY orden LIMIT 1) AS imagen,
@@ -12,6 +13,7 @@ export function serializeListing(row, { privado = false } = {}) {
     diasVigencia: Number(row.dias_vigencia), diasPromocion: Number(row.dias_promocion), montoPublicacion: row.monto_publicacion_centimos / 100,
     planId: row.plan_id, destacado: Boolean(row.destacado), motivoRevision: row.motivo_revision || '', direccion: row.direccion || '', referencia: row.referencia || '',
     fuente: row.fuente || 'propietario', vendedorVerificado: row.fuente !== 'tablon_fisico' && Boolean(Number(row.vendedor_verificado)), revisionReportes: Boolean(Number(row.revision_reportes)),
+    vigencia: publicationValidity(row),
     ...(privado ? { contacto: row.contacto || '' } : {}),
   };
 }

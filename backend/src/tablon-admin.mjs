@@ -6,6 +6,8 @@ import {ApiError} from './validation.mjs';
 import {getListing} from './listings.mjs';
 import {audit} from './account-security.mjs';
 import {posterFingerprint} from './tablon-classifier.mjs';
+import {recordPublicationEvent} from './publication-history.mjs';
+import {publicationValidity} from './publication-validity.mjs';
 
 export const BOARD_DAYS=20;
 const ignore=db=>db.kind==='mysql'?'INSERT IGNORE':'INSERT OR IGNORE';
@@ -64,6 +66,7 @@ export async function publishBoardDraft(db,config,draftId,actor) {
       await tx.run("UPDATE borradores_foto SET anuncio_id=?,estado_revision='publicado' WHERE id=?",id,draft.id);
       await tx.run('INSERT INTO historial_tablon(id,anuncio_id,usuario_id,evento,simulado,detalle,creado) VALUES(?,?,?,\'publicado\',0,?,?)',randomUUID(),id,actor.id,`Importado de ${draft.origen}. Publicación administrativa gratuita durante 20 días; no se registró ningún cobro.`,now);
       await audit(tx,actor.id,'tablon.publicar',id);
+      await recordPublicationEvent(tx,id,'publicado',{actorId:actor.id,tipo:'cortesia',fecha:now,detalle:'Publicación administrativa de cortesía por 20 días. No se recibió ni se registró un cobro.'});
       return {id,duplicado:false};
     });
     if(result.duplicado)await fs.unlink(output).catch(()=>{});
@@ -81,13 +84,13 @@ export function registerBoardAdmin(app,db,auth,config) {
     res.type('image/webp').send(buffer);
   });
   app.get('/api/admin/tablones',auth.requireAdmin,async(_req,res)=>{
-    const drafts=await db.all('SELECT b.*,i.origen FROM borradores_foto b JOIN importaciones i ON i.id=b.importacion_id ORDER BY b.creado DESC,b.id');
+    const drafts=await db.all('SELECT b.*,i.origen,a.fecha_aprobacion,a.fecha_vencimiento,a.estado AS estado_anuncio,a.moderacion,a.dias_vigencia,a.dias_promocion FROM borradores_foto b JOIN importaciones i ON i.id=b.importacion_id LEFT JOIN anuncios a ON a.id=b.anuncio_id ORDER BY b.creado DESC,b.id');
     const history=await db.all('SELECT h.*,a.titulo,a.estado,a.fecha_vencimiento FROM historial_tablon h JOIN anuncios a ON a.id=h.anuncio_id ORDER BY h.creado DESC LIMIT 1000');
     const summary={detectados:drafts.length,pendientes:0,revisados:0,publicados:0,duplicados:0,descartados:0,resueltosReales:0,simulaciones:0};
     for(const d of drafts){const key=({pendiente:'pendientes',revisado:'revisados',publicado:'publicados',duplicado:'duplicados',descartado:'descartados'})[d.estado_revision]||'pendientes';summary[key]++;}
     summary.resueltosReales=history.filter(h=>h.evento==='resuelto'&&!Number(h.simulado)).length;
     summary.simulaciones=history.filter(h=>Number(h.simulado)).length;
-    res.json({resumen:summary,borradores:drafts.map(d=>({id:d.id,importacionId:d.importacion_id,origen:d.origen,datos:JSON.parse(d.datos),recorte:JSON.parse(d.recorte),estado:d.estado_revision,nota:d.nota_revision,anuncioId:d.anuncio_id})),historial:history.map(h=>({id:h.id,anuncioId:h.anuncio_id,titulo:h.titulo,evento:h.evento,simulado:Boolean(Number(h.simulado)),detalle:h.detalle,creado:h.creado,estado:h.estado,vencimiento:h.fecha_vencimiento}))});
+    res.json({resumen:summary,borradores:drafts.map(d=>({id:d.id,importacionId:d.importacion_id,origen:d.origen,datos:JSON.parse(d.datos),recorte:JSON.parse(d.recorte),estado:d.estado_revision,nota:d.nota_revision,anuncioId:d.anuncio_id,vigencia:d.anuncio_id?publicationValidity({...d,estado:d.estado_anuncio}):null})),historial:history.map(h=>({id:h.id,anuncioId:h.anuncio_id,titulo:h.titulo,evento:h.evento,simulado:Boolean(Number(h.simulado)),detalle:h.detalle,creado:h.creado,estado:h.estado,vencimiento:h.fecha_vencimiento}))});
   });
   app.put('/api/admin/tablones/borradores/:id',auth.requireAdmin,async(req,res)=>{
     const row=await db.get('SELECT * FROM borradores_foto WHERE id=?',req.params.id);
@@ -120,6 +123,7 @@ export function registerBoardAdmin(app,db,auth,config) {
       await tx.run("UPDATE anuncios SET estado='dado_de_baja' WHERE id=?",id);
       await tx.run(`${ignore(tx)} INTO historial_tablon(id,anuncio_id,usuario_id,evento,simulado,detalle,creado) VALUES(?,?,?,'resuelto',0,?,?)`,randomUUID(),id,req.user.id,detail,new Date().toISOString());
       await audit(tx,req.user.id,'tablon.resuelto',id);
+      await recordPublicationEvent(tx,id,'retirado',{actorId:req.user.id,clave:'retirado:'+id,detalle:'Resultado confirmado por el anunciante: '+detail});
     });
     res.json({message:'Resultado real registrado. El aviso dejó de mostrarse y conserva su historial.'});
   });

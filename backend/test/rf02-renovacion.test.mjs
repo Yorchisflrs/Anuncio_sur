@@ -235,7 +235,9 @@ describe('RF-02 · Volver a publicar un aviso vencido', () => {
     await handler({ params: { id: '7' }, user: { id: 3 }, body: {} }, { status(code) { response.status = code; return this; }, json(value) { response.body = value; } });
     assert(selectedWithLock);
     assert.equal(response.status, 201);
-    const [listingInsert, ...photoInserts] = writes;
+    const listingInsert = writes.find(write => write.sql.startsWith('INSERT INTO anuncios '));
+    const photoInserts = writes.filter(write => write.sql.startsWith('INSERT INTO fotos '));
+    assert.equal(photoInserts.length, photos.length);
     assert.match(listingInsert.sql, /^INSERT INTO anuncios \(usuario_id, titulo, descripcion, precio, /);
     assert.doesNotMatch(listingInsert.sql, /precio_centimos/);
     assert.equal(listingInsert.values[3], '1250.50');

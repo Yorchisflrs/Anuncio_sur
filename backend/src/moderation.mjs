@@ -5,6 +5,7 @@ import { getListing, listingSelect, publicCondition } from './listings.mjs';
 import { singleImage, preparePhotos, persistPhotos } from './uploads.mjs';
 import { notifyListing } from './mail.mjs';
 import { audit } from './account-security.mjs';
+import { recordPublicationEvent } from './publication-history.mjs';
 
 const PAYMENT_KEY = 'publicacion_pago_v1';
 const emptyPayment = { metodo: '', titular: '', numero: '', instrucciones: '', qrArchivo: null, configurado: false };
@@ -79,6 +80,7 @@ export function registerModerationRoutes(app, db, auth, config) {
         if (ad.estado !== 'activo') throw new ApiError(409,'No puedes adjuntar un comprobante a un anuncio dado de baja.');
         oldFile = ad.comprobante_archivo;
         await tx.run("UPDATE anuncios SET comprobante_archivo = ?, referencia_pago = ?, fecha_comprobante = ?, estado_pago = 'en_revision', moderacion = 'pendiente', motivo_revision = '' WHERE id = ?",photos[0].filename,reference ?? ad.referencia_pago,new Date().toISOString(),id);
+        await recordPublicationEvent(tx,id,'comprobante_recibido',{actorId:req.user.id,referencia:reference??ad.referencia_pago,detalle:'Comprobante recibido para revisión. El adjunto por sí solo no confirma el pago.'});
       });
     } catch(error) { await Promise.allSettled(saved.map(file=>fs.unlink(file))); throw error; }
     if (oldFile) await fs.unlink(privateImage(oldFile)).catch(()=>{});
@@ -101,10 +103,11 @@ export function registerModerationRoutes(app, db, auth, config) {
       SUM(CASE WHEN estado_pago='confirmado' AND es_demo=0 THEN 1 ELSE 0 END) AS pagosConfirmados,
       SUM(CASE WHEN estado_pago='confirmado' AND es_demo=0 THEN monto_publicacion_centimos ELSE 0 END) AS ingreso_centimos FROM anuncios`,now,now);
     const users = await db.get('SELECT COUNT(*) AS total FROM usuarios');
+    const cash = await db.get("SELECT SUM(CASE WHEN evento='pago_confirmado' THEN 1 ELSE 0 END) AS confirmados,SUM(monto_centimos) AS centimos FROM historial_publicaciones WHERE tipo='real' AND evento IN ('pago_confirmado','pago_revertido')");
     const reports = await db.get("SELECT COUNT(*) AS total, COUNT(DISTINCT anuncio_id) AS avisos FROM reportes WHERE estado = 'pendiente'");
     const hidden = await db.get('SELECT COUNT(*) AS n FROM anuncios WHERE revision_reportes = 1');
     const unverified = await db.get('SELECT COUNT(*) AS n FROM usuarios WHERE celular_verificado = 0 AND es_demo = 0 AND celular IS NOT NULL');
-    res.json({ anuncios:Number(totals.anuncios),usuarios:Number(users.total),pendientes:Number(totals.pendientes||0),aprobados:Number(totals.aprobados||0),rechazados:Number(totals.rechazados||0),activos:Number(totals.activos||0),vencidos:Number(totals.vencidos||0),pagosEnRevision:Number(totals.pagosEnRevision||0),pagosConfirmados:Number(totals.pagosConfirmados||0),ingresos:Number(totals.ingreso_centimos||0)/100,
+    res.json({ anuncios:Number(totals.anuncios),usuarios:Number(users.total),pendientes:Number(totals.pendientes||0),aprobados:Number(totals.aprobados||0),rechazados:Number(totals.rechazados||0),activos:Number(totals.activos||0),vencidos:Number(totals.vencidos||0),pagosEnRevision:Number(totals.pagosEnRevision||0),pagosConfirmados:Number(cash.confirmados||0),ingresos:Number(cash.centimos||0)/100,
       reportesPendientes:Number(reports.total||0),avisosReportados:Number(reports.avisos||0),ocultosPorReportes:Number(hidden.n||0),celularesSinVerificar:Number(unverified.n||0) });
   });
   app.get('/api/admin/anuncios', auth.requireAdmin, async (req,res) => {
@@ -128,6 +131,7 @@ export function registerModerationRoutes(app, db, auth, config) {
       const lock = tx.kind === 'mysql' ? ' FOR UPDATE' : '';
       await tx.get('SELECT id FROM usuarios WHERE id = ?'+lock,owner.usuario_id);
       const ad = await tx.get('SELECT * FROM anuncios WHERE id = ?'+lock,id);
+      if(Number(ad.publicacion_cortesia)&&ad.moderacion==='aprobado')return;
       if (ad.moderacion === 'aprobado' && ad.estado_pago === 'confirmado') return;
       if (ad.estado !== 'activo') throw new ApiError(409,'El anuncio está dado de baja.');
       const hasReceipt=ad.comprobante_archivo&&await fs.access(privateImage(ad.comprobante_archivo)).then(()=>true,()=>false);
@@ -138,6 +142,9 @@ export function registerModerationRoutes(app, db, auth, config) {
       const expires = new Date(approved.getTime() + (Number(ad.dias_vigencia)+bonus)*86400000);
       await tx.run("UPDATE anuncios SET moderacion='aprobado',estado_pago='confirmado',fecha_aprobacion=?,fecha_confirmacion=?,fecha_vencimiento=?,dias_promocion=?,referencia_pago=?,motivo_revision='' WHERE id=?",approved.toISOString(),ad.fecha_confirmacion||approved.toISOString(),expires.toISOString(),bonus,ad.referencia_pago?.startsWith('MP:') ? ad.referencia_pago : reference||ad.referencia_pago,id);
       await audit(tx, req.user.id, 'anuncio.aprobar', id);
+      if(ad.estado_pago!=='confirmado')await recordPublicationEvent(tx,id,'pago_confirmado',{actorId:req.user.id,tipo:'real',montoCentimos:ad.monto_publicacion_centimos,
+        referencia:reference||ad.referencia_pago,metodo:'Confirmación manual',fecha:approved.toISOString(),clave:'manual:'+id+':'+approved.toISOString(),detalle:'El administrador confirmó el abono mediante referencia o comprobante. No es una confirmación automática del banco.'});
+      await recordPublicationEvent(tx,id,'publicado',{actorId:req.user.id,fecha:approved.toISOString(),detalle:'Anuncio aprobado y publicado. Se conservan las fechas y la duración de esta aprobación.'});
     });
     await notifyListing(db, config, id, 'Revisa el nuevo estado de tu publicación en tu cuenta.');
     res.json(await getListing(db,id,req.user));
@@ -152,10 +159,12 @@ export function registerModerationRoutes(app, db, auth, config) {
       if (ad.estado_pago === 'confirmado') {
         await tx.run("UPDATE anuncios SET moderacion='rechazado',motivo_revision=? WHERE id=?", motivo, id);
         await audit(tx, req.user.id, 'anuncio.corregir_pagado', id);
+        await recordPublicationEvent(tx,id,'correccion_solicitada',{actorId:req.user.id,detalle:motivo});
         return;
       }
       await tx.run("UPDATE anuncios SET moderacion='rechazado',estado_pago='rechazado',motivo_revision=? WHERE id=?",motivo,id);
       await audit(tx, req.user.id, 'anuncio.rechazar', id);
+      await recordPublicationEvent(tx,id,'rechazado',{actorId:req.user.id,detalle:motivo});
     });
     await notifyListing(db, config, id, 'Tu anuncio necesita una corrección. Consulta el motivo en tu cuenta.');
     res.json(await getListing(db,id,req.user));
