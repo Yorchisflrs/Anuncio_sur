@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { rateLimit } from 'express-rate-limit';
 import { ApiError } from './validation.mjs';
 import { publicUser } from './auth.mjs';
-import { mailReady, sendMail } from './mail.mjs';
+import { mailReady, sendMail, mailFailureCode } from './mail.mjs';
 export const hashToken = value => createHash('sha256').update(value).digest('hex');
 const generic = 'Si el correo está registrado, recibirás un enlace para cambiar tu contraseña. Revisa también la carpeta de spam.';
 export async function audit(db, userId, action, resource) { await db.run('INSERT INTO auditoria (id, usuario_id, accion, recurso, creado) VALUES (?, ?, ?, ?, ?)', randomUUID(), userId, action, String(resource), new Date().toISOString()); }
@@ -32,9 +32,9 @@ export function registerAccountSecurity(app, db, auth, config, googleAuth) {
       await db.run('DELETE FROM cuenta_tokens WHERE usuario_id = ? AND tipo = ?', user.id, 'recuperacion');
       await db.run('INSERT INTO cuenta_tokens (token_hash, usuario_id, tipo, expira) VALUES (?, ?, ?, ?)', hashToken(token), user.id, 'recuperacion', new Date(Date.now() + 30 * 60000).toISOString());
       // La latencia del proveedor no revela si el correo existe. El token en claro solo viaja al correo.
-      void sendMail(config, { to: user.correo, subject: 'Recupera tu cuenta de AvisoSur', text: `Abre este enlace de un solo uso antes de 30 minutos:\n${config.appOrigin}/restablecer#${token}\n\nSi no lo pediste, ignora este correo.` }).catch(async () => {
+      void sendMail(config, { to: user.correo, subject: 'Recupera tu cuenta de AvisoSur', text: `Abre este enlace de un solo uso antes de 30 minutos:\n${config.appOrigin}/restablecer#${token}\n\nSi no lo pediste, ignora este correo.` }).catch(async error => {
         await db.run('DELETE FROM cuenta_tokens WHERE token_hash = ?', hashToken(token)).catch(() => {});
-        console.warn('[AvisoSur] No se pudo enviar un correo de recuperación.');
+        console.warn('[AvisoSur] No se pudo enviar un correo de recuperación: ' + mailFailureCode(error));
       });
     }
     await new Promise(resolve => setTimeout(resolve, Math.max(0, 250 - (Date.now() - started))));
